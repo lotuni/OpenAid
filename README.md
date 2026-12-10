@@ -132,3 +132,19 @@ go run .
 - 各成功応答は `{"escrow":{"owner":"r…","sequence":123},"tx_hash":"…","status":"succeeded","failure_reason":""}` の形式です。`succeeded` は台帳確定後に返します。既に記録済みの同じ枠・操作の要求はその結果を再利用します。
 
 Testnet実演では、洪水電文の再生、本支援の作成、自治体とNPOによる住民Aへの支給、別の短期限枠の失効を順に実施します。取引一覧のそれぞれのハッシュをTestnet上で照合し、ドナー集計の支払と還流を確認します。現時点の確認は決済モックまでです。
+
+### 取引ハッシュを台帳と照合する
+
+実演では住民Aだけが該当する条件で、自治体の受取枠、NPOの受取枠、短期限の取消枠をそれぞれ1件ずつ作ります。各寄付の `GET /donations/{donation_id}/transactions` の応答を、寄付元のトークンを使って別々のJSONファイルに保存します。短期限の枠は自治体またはNPOの寄付として用意します。
+
+```sh
+cd backend
+python3 scripts/verify_testnet.py \
+  --rpc "$XRPL_TESTNET_RPC" --wallet-config "$XRPL_WALLET_CONFIG" \
+  --issuer "$XRPL_TESTNET_RLUSD_ISSUER" \
+  --municipality /tmp/municipality-transactions.json 40.00 \
+  --npo /tmp/npo-transactions.json 30.00 \
+  --refund /tmp/refund-transactions.json 10.00 --refund-donor npo
+```
+
+金額と取消元は実演に合わせます。コマンドは照合だけを行い、XRPLの [`tx` API](https://xrpl.org/docs/references/http-websocket-apis/public-api-methods/transaction-methods/tx) が返す確定状態と結果コードを確認します。資金元、受取先、RLUSDの発行元と金額に加え、各送金・取消が対応する作成取引のエスクローを参照していることを検証します。
