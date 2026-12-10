@@ -5,6 +5,8 @@ export default defineConfig({
   plugins: [react()],
   server: {
     // バックエンド(Go + Echo)へのプロキシ用。ポートは必要に応じて変更
-    proxy: { "/api": "http://localhost:8080" },
+    proxy: {
+      "/api": process.env.VITE_API_PROXY_TARGET ?? "http://localhost:8080",
+    },
   },
 });
