@@ -1,9 +1,6 @@
 package api
 
 import (
-	"context"
-	"errors"
-	"fmt"
 	"net/http"
 	"sync"
 	"time"
@@ -46,18 +43,21 @@ type Grant struct {
 type allocation struct {
 	Grant
 	ResidentID string
+	Region     string
 	Terms      settlement.Grant
 	Results    map[settlement.Operation]settlement.Result
 }
 
 type API struct {
 	mu        sync.Mutex
+	workerMu  sync.Mutex
 	now       func() time.Time
 	service   settlement.Service
 	demo      *settlement.Mock
 	path      string
 	data      snapshot
 	residents map[string]resident
+	sources   map[string]donor
 }
 
 func (api *API) newAllocation(residentID, fundingWallet string, grant Grant) *allocation {
@@ -81,6 +81,8 @@ func (api *API) Register(e *echo.Echo) {
 	e.POST("/projects", api.createProject)
 	e.POST("/donations", api.createDonation)
 	e.GET("/donations/:donation_id", api.getDonation)
+	e.GET("/donations/:donation_id/transactions", api.donationTransactions)
+	e.GET("/donors/me/summary", api.donorSummary)
 }
 
 func (api *API) residentID(c echo.Context) (string, error) {
@@ -145,80 +147,4 @@ func (api *API) accept(c echo.Context) error {
 		return c.JSON(http.StatusAccepted, a.Grant)
 	}
 	return echo.NewHTTPError(http.StatusNotFound, "grant not found")
-}
-
-// Reconcile submits accepted claims and checks previously submitted operations.
-func (api *API) Reconcile(ctx context.Context) error {
-	api.mu.Lock()
-	defer api.mu.Unlock()
-	var reconcileErr error
-	saveErr := api.change(func() {
-		for _, a := range api.data.Allocations {
-			var err error
-			switch a.Status {
-			case creating:
-				err = api.reconcileCreate(ctx, a)
-			case processing:
-				err = api.reconcileClaim(ctx, a)
-			}
-			if err != nil {
-				reconcileErr = errors.Join(reconcileErr, fmt.Errorf("grant %s: %w", a.ID, err))
-			}
-		}
-	})
-	return errors.Join(reconcileErr, saveErr)
-}
-
-func (api *API) reconcileCreate(ctx context.Context, a *allocation) error {
-	result, err := api.service.Lookup(ctx, a.ID, settlement.Create)
-	switch {
-	case errors.Is(err, settlement.ErrNotFound):
-		if !api.now().Before(a.ClaimDeadline) {
-			a.Status = failed
-			return nil
-		}
-		result, err = api.service.CreateEscrow(ctx, a.Terms)
-	case err == nil && result.Status == settlement.Pending && api.demo != nil:
-		result, err = api.demo.Resolve(a.ID, settlement.Create, "")
-	}
-	if err != nil {
-		return err
-	}
-	a.Results[settlement.Create] = result
-	switch result.Status {
-	case settlement.Succeeded:
-		a.Status = claimable
-	case settlement.Failed:
-		a.Status = failed
-	}
-	return nil
-}
-
-func (api *API) reconcileClaim(ctx context.Context, a *allocation) error {
-	result, err := api.service.Lookup(ctx, a.ID, settlement.Claim)
-	switch {
-	case errors.Is(err, settlement.ErrNotFound):
-		if !api.now().Before(a.ClaimDeadline) {
-			a.Status = expired
-			return nil
-		}
-		result, err = api.service.ClaimEscrow(ctx, a.ID)
-	case err == nil && result.Status == settlement.Pending && api.demo != nil:
-		result, err = api.demo.Resolve(a.ID, settlement.Claim, "")
-	}
-	if err != nil {
-		return err
-	}
-	a.Results[settlement.Claim] = result
-	switch result.Status {
-	case settlement.Succeeded:
-		a.Status = received
-	case settlement.Failed:
-		if api.now().Before(a.ClaimDeadline) {
-			a.Status = failed
-		} else {
-			a.Status = expired
-		}
-	}
-	return nil
 }

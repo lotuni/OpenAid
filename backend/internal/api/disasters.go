@@ -65,6 +65,9 @@ func (api *API) replayFlood(c echo.Context) error {
 	if existing, found := api.data.Disasters[bulletin.ID]; found {
 		return c.JSON(http.StatusOK, map[string]any{"disaster": existing, "project": api.data.Projects[projectID]})
 	}
+	if api.availableBudget(poolID) < int64(len(api.residents))*2500 {
+		return echo.NewHTTPError(http.StatusConflict, "emergency pool cannot cover the demo grants")
+	}
 	at := api.now()
 	p := project{
 		ID: projectID, DisasterIDs: []string{bulletin.ID}, Name: bulletin.Name + "・緊急支援",
@@ -87,7 +90,7 @@ func (api *API) replayFlood(c echo.Context) error {
 	fund := donation{
 		ID: "donation_arakawa_pool",
 		DonationRequest: DonationRequest{
-			ProjectID: projectID, DonorID: poolID, Budget: "100.00",
+			ProjectID: projectID, DonorID: poolID, Budget: decimal(api.sources[poolID].BudgetCents),
 			Policies: []policy{{GrantAmount: "25.00"}}, OpensAt: at, ClosesAt: p.ClosesAt,
 		},
 	}

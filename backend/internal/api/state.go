@@ -3,6 +3,7 @@ package api
 import (
 	"bytes"
 	"encoding/json"
+	"maps"
 	"time"
 
 	"github.com/kasa-kasa-kasa/ft_xrpl2026/backend/internal/settlement"
@@ -10,6 +11,7 @@ import (
 )
 
 type snapshot struct {
+	Mode        string
 	Allocations []*allocation
 	Disasters   map[string]disaster
 	Projects    map[string]project
@@ -31,12 +33,15 @@ func NewDemo(now func() time.Time, path string) (*API, error) {
 		return nil, err
 	}
 	api.demo = mock
+	if err := api.configureMode("mock"); err != nil {
+		return nil, err
+	}
 	return api, nil
 }
 
 func newAPI(now func() time.Time, service settlement.Service, path string) (*API, error) {
 	api := &API{
-		now: now, service: service, path: path,
+		now: now, service: service, path: path, sources: maps.Clone(demoDonors),
 		data: snapshot{
 			Disasters: map[string]disaster{}, Projects: map[string]project{},
 			Donations: map[string]donation{}, Assessments: map[string]map[string]assessment{},

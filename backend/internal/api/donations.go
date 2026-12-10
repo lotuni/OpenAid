@@ -21,14 +21,15 @@ const (
 )
 
 type donor struct {
-	Name   string
-	Wallet string
+	Name        string
+	Wallet      string
+	BudgetCents int64
 }
 
 var demoDonors = map[string]donor{
-	poolID:         {Name: "自治体緊急支援プール", Wallet: "demo-municipal-pool"},
-	municipalityID: {Name: "自治体", Wallet: "demo-municipality"},
-	npoID:          {Name: "NPO", Wallet: "demo-npo"},
+	poolID:         {Name: "自治体緊急支援プール", Wallet: "demo-municipal-pool", BudgetCents: 10_000},
+	municipalityID: {Name: "自治体", Wallet: "demo-municipality", BudgetCents: 100_000},
+	npoID:          {Name: "NPO", Wallet: "demo-npo", BudgetCents: 100_000},
 }
 
 func staffID(c echo.Context) string {
@@ -109,6 +110,7 @@ func inRange(value int, from, to *int) bool {
 
 type assignment struct {
 	ResidentID string
+	Region     string
 	Cents      int64
 }
 
@@ -116,6 +118,7 @@ func (api *API) plan(p project, policies []policy) []assignment {
 	eligible := make([]assignment, 0)
 	for id, person := range api.residents {
 		var best int64
+		var region string
 		for _, disasterID := range p.DisasterIDs {
 			damage, assessed := api.data.Assessments[disasterID][id]
 			if !assessed {
@@ -125,12 +128,15 @@ func (api *API) plan(p project, policies []policy) []assignment {
 				if inRange(damage.DamageLevel, rule.DamageLevelFrom, rule.DamageLevelTo) &&
 					inRange(person.Age, rule.AgeFrom, rule.AgeTo) && (rule.Sex == "" || rule.Sex == person.Sex) {
 					amount, _ := cents(rule.GrantAmount)
-					best = max(best, amount)
+					if amount > best {
+						best = amount
+						region = api.data.Disasters[disasterID].Region
+					}
 				}
 			}
 		}
 		if best > 0 {
-			eligible = append(eligible, assignment{ResidentID: id, Cents: best})
+			eligible = append(eligible, assignment{ResidentID: id, Region: region, Cents: best})
 		}
 	}
 	slices.SortFunc(eligible, func(a, b assignment) int { return strings.Compare(a.ResidentID, b.ResidentID) })
@@ -149,18 +155,15 @@ func (api *API) reserve(p project, fund donation, eligible []assignment) {
 	fund.PlannedCount = len(eligible)
 	fund.PlannedCents = sum(eligible)
 	api.data.Donations[fund.ID] = fund
-	source := api.donors()[fund.DonorID]
+	source := api.sources[fund.DonorID]
 	for _, item := range eligible {
 		a := api.newAllocation(item.ResidentID, source.Wallet, Grant{
 			ProjectID: p.ID, ProjectName: p.Name, DonationID: fund.ID, DonorName: source.Name,
 			Amount: decimal(item.Cents), ClaimDeadline: fund.ClosesAt,
 		})
+		a.Region = item.Region
 		api.data.Allocations = append(api.data.Allocations, a)
 	}
-}
-
-func (api *API) donors() map[string]donor {
-	return demoDonors
 }
 
 func (api *API) createDonation(c echo.Context) error {
@@ -200,11 +203,11 @@ func (api *API) createDonation(c echo.Context) error {
 	detail := donationDetail{
 		DonationRequest: terms, EligibleNumber: len(eligible), PlannedBudget: decimal(total), UsedBudget: "0.00",
 	}
-	if total > budget {
+	if total > budget || total > api.availableBudget(owner) {
 		return c.JSON(http.StatusConflict, struct {
 			donationDetail
 			Message string `json:"message"`
-		}{detail, "budget cannot cover the eligible residents"})
+		}{detail, "donation or funding source budget cannot cover the eligible residents"})
 	}
 	if c.QueryParam("preview") == "true" {
 		return c.JSON(http.StatusOK, detail)
@@ -226,7 +229,7 @@ func (api *API) getDonation(c echo.Context) error {
 	api.mu.Lock()
 	defer api.mu.Unlock()
 	fund, ok := api.data.Donations[c.Param("donation_id")]
-	if !ok || (fund.DonorID != owner && !(fund.DonorID == poolID && owner == municipalityID)) {
+	if !ok || !canViewDonation(owner, fund) {
 		return echo.NewHTTPError(http.StatusNotFound, "donation not found")
 	}
 	detail := donationDetail{
@@ -235,12 +238,15 @@ func (api *API) getDonation(c echo.Context) error {
 	}
 	var used int64
 	for _, a := range api.data.Allocations {
-		if a.DonationID == fund.ID && a.Status != failed {
+		if a.DonationID != fund.ID {
+			continue
+		}
+		if usesBudget(a) {
 			amount, _ := cents(a.Amount)
 			used += amount
-			if a.Results[settlement.Create].Status == settlement.Succeeded {
-				detail.DonatedNumber++
-			}
+		}
+		if a.Results[settlement.Create].Status == settlement.Succeeded {
+			detail.DonatedNumber++
 		}
 	}
 	detail.UsedBudget = decimal(used)

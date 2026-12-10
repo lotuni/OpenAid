@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -122,5 +123,151 @@ func TestFloodAllocationAndRestart(t *testing.T) {
 	}
 	if a.data.Assessments[disasters.Items[0].ID]["resident-a"].AssessedAt.IsZero() {
 		t.Fatal("assessment audit trail missing")
+	}
+}
+
+func TestTwoDonorsAndExpiredGrantRefund(t *testing.T) {
+	at := time.Date(2026, 12, 11, 1, 0, 0, 0, time.UTC)
+	clock := func() time.Time { return at }
+	path := filepath.Join(t.TempDir(), "state.json")
+	a, err := NewDemo(clock, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	reconcile := func() {
+		t.Helper()
+		if err := a.Reconcile(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	request(t, a, "POST", "/demo/flood/replay", municipalityID, nil, 201)
+	p := readJSON[project](t, request(t, a, "POST", "/projects", municipalityID, project{
+		DisasterIDs: []string{"disaster_arakawa_flood"}, Name: "本支援", CreatorID: municipalityID,
+		OpensAt: at, ClosesAt: at.Add(time.Hour),
+	}, 201))
+	level := 2
+	create := func(id, amount string, deadline time.Time) donationDetail {
+		t.Helper()
+		return readJSON[donationDetail](t, request(t, a, "POST", "/donations", id, DonationRequest{
+			ProjectID: p.ID, DonorID: id, Budget: amount, OpensAt: at, ClosesAt: deadline,
+			Policies: []policy{{GrantAmount: amount, DamageLevelFrom: &level}},
+		}, 201))
+	}
+	city := create(municipalityID, "40.00", p.ClosesAt)
+	npo := create(npoID, "30.00", p.ClosesAt)
+	short := create(npoID, "10.00", at.Add(time.Minute))
+
+	reconcile()
+	reconcile()
+	list := readJSON[struct{ Items []Grant }](t, request(t, a, "GET", "/me/grants", "resident-a", nil, 200))
+	grantIDs := map[string]string{}
+	for _, grant := range list.Items {
+		grantIDs[grant.DonationID] = grant.ID
+	}
+	if grantIDs[city.ID] == grantIDs[npo.ID] || grantIDs[short.ID] == "" {
+		t.Fatalf("each grant needs a distinct ID: %+v", grantIDs)
+	}
+	acceptGrant := func(id string, want int) {
+		t.Helper()
+		request(t, a, "POST", "/accept", "resident-a", map[string]string{"grant_id": id}, want)
+	}
+	acceptGrant(grantIDs[city.ID], 202)
+	acceptGrant(grantIDs[npo.ID], 202)
+	reconcile()
+	reconcile()
+
+	summary := func(owner string) fundingSummary {
+		t.Helper()
+		body := request(t, a, "GET", "/donors/me/summary", owner, nil, 200)
+		if strings.Contains(string(body), "latitude") || strings.Contains(string(body), "address") {
+			t.Fatalf("private assessment exposed: %s", body)
+		}
+		return readJSON[struct{ Items []fundingSummary }](t, body).Items[0]
+	}
+	at = at.Add(time.Minute)
+	acceptGrant(grantIDs[short.ID], 409)
+	reconcile()
+	if got := summary(npoID); got.AvailableBudget != "960.00" || got.Regions[0].RefundedCount != 0 {
+		t.Fatalf("pending cancellation released the budget: %+v", got)
+	}
+	a, err = NewDemo(clock, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reconcile()
+	if got := summary(npoID); got.AvailableBudget != "970.00" || len(got.Regions) != 1 ||
+		got.Regions[0].Region != "東京都" || got.Regions[0].ReceivedCount != 1 ||
+		got.Regions[0].ReceivedAmount != "30.00" || got.Regions[0].RefundedCount != 1 ||
+		got.Regions[0].RefundedAmount != "10.00" {
+		t.Fatalf("incorrect NPO totals: %+v", got)
+	}
+	if got := summary(municipalityID); got.AvailableBudget != "960.00" ||
+		got.Regions[0].ReceivedAmount != "40.00" || got.Regions[0].RefundedCount != 0 {
+		t.Fatalf("incorrect municipal totals: %+v", got)
+	}
+	hashes := map[string]bool{}
+	for _, entry := range []struct {
+		DonorID    string
+		DonationID string
+		Operation  settlement.Operation
+	}{
+		{municipalityID, city.ID, settlement.Claim},
+		{npoID, npo.ID, settlement.Claim},
+		{npoID, short.ID, settlement.Refund},
+	} {
+		endpoint := "/donations/" + entry.DonationID + "/transactions"
+		transactions := readJSON[struct{ Items []transaction }](t, request(t, a, "GET", endpoint, entry.DonorID, nil, 200))
+		if len(transactions.Items) != 2 {
+			t.Fatalf("expected create and %s: %+v", entry.Operation, transactions.Items)
+		}
+		tx := transactions.Items[1]
+		if tx.Operation != entry.Operation || tx.Status != settlement.Succeeded || tx.TxHash == "" || hashes[tx.TxHash] {
+			t.Fatalf("invalid release evidence: %+v", tx)
+		}
+		hashes[tx.TxHash] = true
+	}
+	request(t, a, "GET", "/donations/"+city.ID+"/transactions", npoID, nil, 404)
+}
+
+type ambiguousClaim struct {
+	*settlement.Mock
+	submissions int
+}
+
+func (s *ambiguousClaim) ClaimEscrow(ctx context.Context, id string) (settlement.Result, error) {
+	s.submissions++
+	if _, err := s.Mock.ClaimEscrow(ctx, id); err != nil {
+		return settlement.Result{}, err
+	}
+	return settlement.Result{}, context.DeadlineExceeded
+}
+
+func TestClaimTimeoutReconcilesBeforeRetry(t *testing.T) {
+	at := time.Date(2026, 12, 11, 1, 0, 0, 0, time.UTC)
+	clock := func() time.Time { return at }
+	a, err := NewDemo(clock, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := &ambiguousClaim{Mock: a.demo}
+	a.service = service
+	ctx := context.Background()
+	request(t, a, "POST", "/demo/flood/replay", municipalityID, nil, 201)
+	for range 2 {
+		if err := a.Reconcile(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	first := a.data.Allocations[0]
+	request(t, a, "POST", "/accept", first.ResidentID, map[string]string{"grant_id": first.ID}, 202)
+	if err := a.Reconcile(ctx); !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("expected ambiguous timeout, got %v", err)
+	}
+	if err := a.Reconcile(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if service.submissions != 1 || a.data.Allocations[0].Status != received {
+		t.Fatalf("sent %d claims, status %s", service.submissions, a.data.Allocations[0].Status)
 	}
 }
