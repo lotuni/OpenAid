@@ -20,4 +20,4 @@ docker compose run --rm frontend npm run lint
 docker compose exec frontend sh  # 起動中コンテナに入る
 ```
 
-`/api` はホストの `localhost:8080` (バックエンド) へプロキシされます。変更する場合は `VITE_API_PROXY_TARGET` を指定してください。
+`/api` はホストの `localhost:8080` (バックエンド) へプロキシされます。変更する場合は[docker-compose.yaml](./docker-compose.yaml)で`VITE_API_PROXY_TARGET` を指定してください。
