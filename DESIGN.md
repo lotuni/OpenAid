@@ -108,6 +108,44 @@ region
 }
 ```
 
+`GET /donations/{donation_id}/dashboard`
+
+寄付元のダッシュボードで、指定した寄付1件の予算と給付進捗を表示する。応答は集計時点のスナップショットとし、同じプロジェクト内の他の寄付を集計に含めない。
+
+- 閲覧権限は `GET /donations/{donation_id}` と同じ。認証がなければ `401 Unauthorized`、寄付が存在しない場合または閲覧権限がない場合は `404 Not Found` を返す。
+- `as_of` はAPIが集計した時点のRFC 3339形式の日時。個別の取引が台帳で確定した日時とは区別する。
+- `budget` は寄付の予算、`used_budget` は予約中または支払済みで現在予算を使用している額。資金拘束が確定した未受領枠は、期限切れ後の取消が成功した時点で予約を解除する。
+- `totals` の各 `count` は給付枠数、`amount` は該当する給付枠の金額の合計。金額はすべてRLUSD建ての十進文字列とし、該当枠がない区分も `{"count":0,"amount":"0.00"}` を返す。
+- 集計に住宅座標・住所・受取ウォレットを含めない。取引ハッシュは `GET /donations/{donation_id}/transactions` で確認する。
+
+| 区分 | 集計する給付枠 |
+| --- | --- |
+| `claimable` | 資金拘束が確定し、受付期間内で受取可能 |
+| `processing` | 受取要求を受け付け、送金の結果を照合中 |
+| `received` | 送金の成功が確定 |
+| `refund_pending` | 資金拘束が確定した未受領枠で、期限切れ後の取消を待っているか、取消の結果を照合中 |
+| `refunded` | 取消の成功が確定 |
+
+送金が処理中の枠は、期限を過ぎても結果が確定するまでは `processing` に含める。決済の成功確定を確認してから支払・還流の実績に計上する。
+
+```json
+{
+  "donation_id": "donation_001",
+  "project_id": "project_001",
+  "donor_id": "municipality",
+  "as_of": "2026-12-11T10:15:00+09:00",
+  "budget": "150.00",
+  "used_budget": "100.00",
+  "totals": {
+    "claimable": {"count": 2, "amount": "40.00"},
+    "processing": {"count": 1, "amount": "20.00"},
+    "received": {"count": 1, "amount": "20.00"},
+    "refund_pending": {"count": 1, "amount": "20.00"},
+    "refunded": {"count": 1, "amount": "20.00"}
+  }
+}
+```
+
 == 被支援者のUI ==
 
 `GET /me/grants`
