@@ -90,6 +90,30 @@ region
 }
 ```
 
+`GET /projects/{project_id}/donations`
+
+指定したプロジェクトに属する寄付の一覧を取得する。フロントエンドは各項目の `id` を `donation_id` として、寄付詳細や寄付ダッシュボードを開く。
+
+- 認証は不要。受付前・受付中・受付終了の寄付を含む。
+- `200 OK` で `items` を返す。受付開始日時（`opens_at`）の昇順とし、同じ日時の場合は寄付ID（`id`）の昇順とする。日時はRFC 3339形式。
+- プロジェクトに寄付がなければ `200 OK` と `{"items":[]}`、プロジェクトが存在しなければ `404 Not Found` を返す。
+- 予算と給付条件は、閲覧権限がある寄付元が `GET /donations/{donation_id}` で取得する。
+
+```json
+{
+  "items": [
+    {
+      "id": "donation_arakawa_pool",
+      "project_id": "project_arakawa_emergency",
+      "donor_id": "municipal-pool",
+      "donor_name": "自治体緊急支援プール",
+      "opens_at": "2026-12-11T10:00:00+09:00",
+      "closes_at": "2026-12-12T10:00:00+09:00"
+    }
+  ]
+}
+```
+
 `GET /donations/{donation_id}`
 
 寄付の詳細の取得
