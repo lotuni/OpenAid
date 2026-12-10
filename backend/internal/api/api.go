@@ -79,6 +79,7 @@ func (api *API) Register(e *echo.Echo) {
 	e.GET("/disasters", api.listDisasters)
 	e.GET("/disasters/:disaster_id/projects", api.listProjects)
 	e.POST("/projects", api.createProject)
+	e.GET("/projects/:project_id/donations", api.listProjectDonations)
 	e.POST("/donations", api.createDonation)
 	e.GET("/donations/:donation_id", api.getDonation)
 	e.GET("/donations/:donation_id/transactions", api.donationTransactions)

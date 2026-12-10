@@ -90,6 +90,25 @@ region
 }
 ```
 
+`GET /projects/{project_id}/donations`
+
+指定したプロジェクト内の寄付を、受付開始日時の昇順で `{"items":[...]}` として返す。認証は不要。存在するプロジェクトに寄付がなければ `{"items":[]}`、存在しないプロジェクトは `404` を返す。
+
+```json
+{
+  "items": [
+    {
+      "id": "donation_arakawa_pool",
+      "project_id": "project_arakawa_emergency",
+      "donor_id": "municipal-pool",
+      "donor_name": "自治体緊急支援プール",
+      "opens_at": "2026-12-11T10:00:00+09:00",
+      "closes_at": "2026-12-12T10:00:00+09:00"
+    }
+  ]
+}
+```
+
 `GET /donations/{donation_id}`
 
 寄付の詳細の取得

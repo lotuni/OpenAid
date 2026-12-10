@@ -56,6 +56,12 @@ curl -sS http://localhost:8080/disasters/disaster_arakawa_flood/projects
 
 本支援は自治体トークンで `POST /projects` を呼び出します。本文に `disaster_ids`、`name`、`creator_id`（`municipality`）、RFC 3339形式の `opens_at` と `closes_at` を指定します。
 
+プロジェクト内の寄付一覧は `GET /projects/{project_id}/donations` で取得します。認証なしで呼び出せます。各項目には `id`、`project_id`、`donor_id`、`donor_name`、`opens_at`、`closes_at` があり、受付開始日時の昇順で返ります。寄付が0件なら `200 OK` と `{"items":[]}`、プロジェクトが見つからなければ `404` です。予算や給付条件は寄付元向けの個別取得APIで確認します。
+
+```sh
+curl -sS http://localhost:8080/projects/project_arakawa_emergency/donations
+```
+
 作成したプロジェクトのIDで、自治体またはNPOが `POST /donations?preview=true` を呼び出すと、対象人数の `eligible_number` と必要額の `planned_budget` を確認できます。同じ本文を `POST /donations` に送ると予算の予約と給付枠の作成が一緒に保存され、ワーカーが決済を開始します。 `GET /donations/{donation_id}` で予約・使用額の `used_budget` と資金拘束が確定した件数の `donated_number` を取得できます。
 
 自治体の模擬トークンは `demo-municipality`、NPOの模擬トークンは `demo-npo` です。本文例のプロジェクトIDと日時は作成したプロジェクトの支援期間に合わせます。

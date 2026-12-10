@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"crypto/rand"
 	"fmt"
 	"net/http"
@@ -75,6 +76,15 @@ type donationDetail struct {
 	UsedBudget     string `json:"used_budget"`
 	EligibleNumber int    `json:"eligible_number"`
 	PlannedBudget  string `json:"planned_budget"`
+}
+
+type donationSummary struct {
+	ID        string    `json:"id"`
+	ProjectID string    `json:"project_id"`
+	DonorID   string    `json:"donor_id"`
+	DonorName string    `json:"donor_name"`
+	OpensAt   time.Time `json:"opens_at"`
+	ClosesAt  time.Time `json:"closes_at"`
 }
 
 const maxCents = 10_000_000_000
@@ -219,6 +229,32 @@ func (api *API) createDonation(c echo.Context) error {
 	detail.ID = fund.ID
 	detail.UsedBudget = detail.PlannedBudget
 	return c.JSON(http.StatusCreated, detail)
+}
+
+func (api *API) listProjectDonations(c echo.Context) error {
+	projectID := c.Param("project_id")
+	api.mu.Lock()
+	if _, ok := api.data.Projects[projectID]; !ok {
+		api.mu.Unlock()
+		return echo.NewHTTPError(http.StatusNotFound, "project not found")
+	}
+	items := make([]donationSummary, 0)
+	for _, fund := range api.data.Donations {
+		if fund.ProjectID == projectID {
+			items = append(items, donationSummary{
+				ID: fund.ID, ProjectID: fund.ProjectID, DonorID: fund.DonorID,
+				DonorName: api.sources[fund.DonorID].Name, OpensAt: fund.OpensAt, ClosesAt: fund.ClosesAt,
+			})
+		}
+	}
+	api.mu.Unlock()
+	slices.SortFunc(items, func(a, b donationSummary) int {
+		if order := a.OpensAt.Compare(b.OpensAt); order != 0 {
+			return order
+		}
+		return cmp.Compare(a.ID, b.ID)
+	})
+	return c.JSON(http.StatusOK, map[string]any{"items": items})
 }
 
 func (api *API) getDonation(c echo.Context) error {
