@@ -81,7 +81,7 @@ region
 
 ```json
 {
-	"grant?",
+	"grant_amount",
 	"damage_level_from",
 	"damage_level_to",
 	"age_from",

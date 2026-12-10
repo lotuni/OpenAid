@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/kasa-kasa-kasa/ft_xrpl2026/backend/internal/api"
@@ -11,7 +12,11 @@ import (
 
 func main() {
 	e := echo.New()
-	demo, err := api.NewDemo(time.Now)
+	path := os.Getenv("XRPL_API_STATE")
+	if path == "" {
+		path = "demo-data/state.json"
+	}
+	demo, err := api.NewDemo(time.Now, path)
 	if err != nil {
 		e.Logger.Fatal(err)
 	}

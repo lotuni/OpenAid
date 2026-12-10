@@ -23,9 +23,13 @@ const (
 )
 
 type resident struct {
-	ID      string
-	Address string
-	Wallet  string
+	ID        string
+	Address   string
+	Wallet    string
+	Latitude  float64
+	Longitude float64
+	Age       int
+	Sex       string
 }
 
 type Grant struct {
@@ -47,54 +51,13 @@ type allocation struct {
 }
 
 type API struct {
-	mu          sync.Mutex
-	now         func() time.Time
-	service     settlement.Service
-	demo        *settlement.Mock
-	allocations []*allocation
-	residents   map[string]resident
-}
-
-func NewDemo(now func() time.Time) (*API, error) {
-	mock := settlement.NewMock(now)
-	api := &API{
-		now: now, service: mock, demo: mock,
-		residents: map[string]resident{
-			"resident-a": {ID: "resident-a", Address: "荒川区南千住・架空住宅A", Wallet: "demo-resident-a"},
-			"resident-b": {ID: "resident-b", Address: "荒川区南千住・架空住宅B", Wallet: "demo-resident-b"},
-		},
-	}
-	at := now()
-	for _, seed := range []struct {
-		residentID string
-		deadline   time.Time
-	}{
-		{"resident-a", at.Add(time.Hour)},
-		{"resident-b", at.Add(time.Hour)},
-		{"resident-a", at.Add(-time.Hour)},
-	} {
-		a := api.newAllocation(seed.residentID, "demo-municipal-pool", Grant{
-			ProjectID: "project_arakawa_emergency", ProjectName: "荒川水系洪水・緊急支援",
-			DonationID: "donation_arakawa_pool", DonorName: "自治体緊急支援プール",
-			Amount: "25.00", ClaimDeadline: seed.deadline,
-		})
-		api.allocations = append(api.allocations, a)
-		if !at.Before(seed.deadline) {
-			a.Status = expired
-			continue
-		}
-		_, err := mock.CreateEscrow(context.Background(), a.Terms)
-		if err != nil {
-			return nil, err
-		}
-		result, err := mock.Resolve(a.ID, settlement.Create, "")
-		if err != nil || result.Status != settlement.Succeeded {
-			return nil, fmt.Errorf("demo escrow creation failed: %v", err)
-		}
-		a.Results[settlement.Create] = result
-		a.Status = claimable
-	}
-	return api, nil
+	mu        sync.Mutex
+	now       func() time.Time
+	service   settlement.Service
+	demo      *settlement.Mock
+	path      string
+	data      snapshot
+	residents map[string]resident
 }
 
 func (api *API) newAllocation(residentID, fundingWallet string, grant Grant) *allocation {
@@ -112,6 +75,12 @@ func (api *API) newAllocation(residentID, fundingWallet string, grant Grant) *al
 func (api *API) Register(e *echo.Echo) {
 	e.GET("/me/grants", api.listGrants)
 	e.POST("/accept", api.accept)
+	e.POST("/demo/flood/replay", api.replayFlood)
+	e.GET("/disasters", api.listDisasters)
+	e.GET("/disasters/:disaster_id/projects", api.listProjects)
+	e.POST("/projects", api.createProject)
+	e.POST("/donations", api.createDonation)
+	e.GET("/donations/:donation_id", api.getDonation)
 }
 
 func (api *API) residentID(c echo.Context) (string, error) {
@@ -133,8 +102,9 @@ func (api *API) listGrants(c echo.Context) error {
 	api.mu.Lock()
 	defer api.mu.Unlock()
 	items := make([]Grant, 0)
-	for _, a := range api.allocations {
-		if a.ResidentID == id && a.Status != creating && a.Status != failed {
+	for _, a := range api.data.Allocations {
+		if a.ResidentID == id && a.Status != creating && a.Status != failed &&
+			!api.now().Before(api.data.Donations[a.DonationID].OpensAt) {
 			grant := a.Grant
 			if grant.Status == claimable && !api.now().Before(grant.ClaimDeadline) {
 				grant.Status = expired
@@ -159,17 +129,19 @@ func (api *API) accept(c echo.Context) error {
 
 	api.mu.Lock()
 	defer api.mu.Unlock()
-	for _, a := range api.allocations {
+	for _, a := range api.data.Allocations {
 		if a.ID != request.GrantID || a.ResidentID != id || a.Status == creating || a.Status == failed {
 			continue
 		}
 		if !api.now().Before(a.ClaimDeadline) {
 			return echo.NewHTTPError(http.StatusConflict, "grant has expired")
 		}
-		if a.Status != claimable {
+		if a.Status != claimable || api.now().Before(api.data.Donations[a.DonationID].OpensAt) {
 			return echo.NewHTTPError(http.StatusConflict, "grant is not claimable")
 		}
-		a.Status = processing
+		if err := api.change(func() { a.Status = processing }); err != nil {
+			return err
+		}
 		return c.JSON(http.StatusAccepted, a.Grant)
 	}
 	return echo.NewHTTPError(http.StatusNotFound, "grant not found")
@@ -180,15 +152,46 @@ func (api *API) Reconcile(ctx context.Context) error {
 	api.mu.Lock()
 	defer api.mu.Unlock()
 	var reconcileErr error
-	for _, a := range api.allocations {
-		if a.Status != processing {
-			continue
+	saveErr := api.change(func() {
+		for _, a := range api.data.Allocations {
+			var err error
+			switch a.Status {
+			case creating:
+				err = api.reconcileCreate(ctx, a)
+			case processing:
+				err = api.reconcileClaim(ctx, a)
+			}
+			if err != nil {
+				reconcileErr = errors.Join(reconcileErr, fmt.Errorf("grant %s: %w", a.ID, err))
+			}
 		}
-		if err := api.reconcileClaim(ctx, a); err != nil {
-			reconcileErr = errors.Join(reconcileErr, fmt.Errorf("grant %s: %w", a.ID, err))
+	})
+	return errors.Join(reconcileErr, saveErr)
+}
+
+func (api *API) reconcileCreate(ctx context.Context, a *allocation) error {
+	result, err := api.service.Lookup(ctx, a.ID, settlement.Create)
+	switch {
+	case errors.Is(err, settlement.ErrNotFound):
+		if !api.now().Before(a.ClaimDeadline) {
+			a.Status = failed
+			return nil
 		}
+		result, err = api.service.CreateEscrow(ctx, a.Terms)
+	case err == nil && result.Status == settlement.Pending && api.demo != nil:
+		result, err = api.demo.Resolve(a.ID, settlement.Create, "")
 	}
-	return reconcileErr
+	if err != nil {
+		return err
+	}
+	a.Results[settlement.Create] = result
+	switch result.Status {
+	case settlement.Succeeded:
+		a.Status = claimable
+	case settlement.Failed:
+		a.Status = failed
+	}
+	return nil
 }
 
 func (api *API) reconcileClaim(ctx context.Context, a *allocation) error {
