@@ -148,3 +148,17 @@ python3 scripts/verify_testnet.py \
 ```
 
 金額と取消元は実演に合わせます。コマンドは照合だけを行い、XRPLの [`tx` API](https://xrpl.org/docs/references/http-websocket-apis/public-api-methods/transaction-methods/tx) が返す確定状態と結果コードを確認します。資金元、受取先、RLUSDの発行元と金額に加え、各送金・取消が対応する作成取引のエスクローを参照していることを検証します。
+
+### Testnetの発行元を接続前に確認する
+
+RLUSDのようなトラストライン型トークンをエスクローに入れるには、Testnetで `TokenEscrow` が有効で、Bが使用する発行元の `account_flags.allowTrustLineLocking` が `true` である必要があります。 [XRPLのEscrowCreate仕様](https://xrpl.org/docs/references/protocol/transactions/types/escrowcreate)
+
+```sh
+curl -fsS -H 'Content-Type: application/json' "$XRPL_TESTNET_RPC" \
+  -d '{"method":"feature","params":[{"feature":"TokenEscrow"}]}'
+jq -n --arg account "$XRPL_TESTNET_RLUSD_ISSUER" \
+  '{method:"account_info",params:[{account:$account,ledger_index:"validated",api_version:2}]}' |
+  curl -fsS -H 'Content-Type: application/json' "$XRPL_TESTNET_RPC" --data-binary @-
+```
+
+`feature` の `enabled` と、`account_info` の `result.validated` および `result.account_flags.allowTrustLineLocking` がいずれも `true` であることを確認してから実演を開始します。
