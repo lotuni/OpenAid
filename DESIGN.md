@@ -65,6 +65,7 @@ region
 寄付の作成を行う。
 
 **donations**
+
 ```json
 {
 	"project_id",
@@ -109,13 +110,38 @@ region
 
 == 被支援者のUI ==
 
-`POST /accept`
+`GET /me/grants`
 
-被支援者が寄付を受理する。
+認証済みの被支援者に割り当てられた給付枠を取得する。給付枠がない場合は `200 OK` と空の `items` を返す。`amount` は RLUSD 建ての金額を表す文字列とする。
 
 ```json
 {
-	"user_id",
-	"donation_id"
+  "items": [
+    {
+      "grant_id": "grant_001",
+      "project_id": "project_001",
+      "project_name": "荒川水系洪水・緊急支援",
+      "donation_id": "donation_001",
+      "donor_name": "自治体緊急支援プール",
+      "amount": "25.00",
+      "claim_deadline_at": "2026-12-12T12:00:00+09:00",
+      "status": "claimable"
+    }
+  ]
+}
+```
+
+- `claimable` は受取可能。画面に「受け取る」ボタンを表示する。
+- `processing` は受取要求の受付後、XRPLで送金が確定するまでの状態。
+- `received` はXRPLで送金が確定した状態。
+- `expired` は受取期限が過ぎた状態。
+
+`POST /accept`
+
+認証済みの被支援者が、一覧で取得した `grant_id` を指定して給付の受け取りを要求する。サーバーはその給付枠が本人に割り当てられ、受取可能であることを確認する。
+
+```json
+{
+  "grant_id": "grant_001"
 }
 ```
