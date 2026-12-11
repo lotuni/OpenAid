@@ -80,6 +80,47 @@ func TestDonationDamageLevelRange(t *testing.T) {
 	}
 }
 
+func TestListProjectDonations(t *testing.T) {
+	at := time.Date(2026, 12, 11, 1, 0, 0, 0, time.UTC)
+	api, err := NewDemo(func() time.Time { return at }, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	request(t, api, "POST", "/demo/flood/replay", municipalityID, nil, 201)
+	p := readJSON[project](t, request(t, api, "POST", "/projects", municipalityID, project{
+		DisasterIDs: []string{"disaster_arakawa_flood"}, Name: "本支援", CreatorID: municipalityID,
+		OpensAt: at, ClosesAt: at.Add(time.Hour),
+	}, 201))
+	path := "/projects/" + p.ID + "/donations"
+	if body := request(t, api, "GET", path, "", nil, 200); strings.TrimSpace(string(body)) != `{"items":[]}` {
+		t.Fatalf("empty donation list = %s", body)
+	}
+	request(t, api, "GET", "/projects/unknown/donations", "", nil, 404)
+
+	create := func(donorID string, opensAt time.Time) donationDetail {
+		t.Helper()
+		return readJSON[donationDetail](t, request(t, api, "POST", "/donations", donorID, DonationRequest{
+			ProjectID: p.ID, DonorID: donorID, Budget: "20.00", OpensAt: opensAt, ClosesAt: p.ClosesAt,
+			Policies: []policy{{GrantAmount: "10.00"}},
+		}, 201))
+	}
+	npo := create(npoID, at.Add(time.Minute))
+	city := create(municipalityID, at)
+	body := request(t, api, "GET", path, "", nil, 200)
+	result := readJSON[struct{ Items []donationSummary }](t, body)
+	if len(result.Items) != 2 || result.Items[0].ID != city.ID || result.Items[1].ID != npo.ID ||
+		result.Items[0].DonorName != "自治体" || result.Items[1].DonorName != "NPO" {
+		t.Fatalf("unexpected project donation list: %s", body)
+	}
+	for _, field := range []string{`"budget"`, `"policies"`, `"tx_hash"`} {
+		if strings.Contains(string(body), field) {
+			t.Fatalf("public list exposed %s: %s", field, body)
+		}
+	}
+	request(t, api, "GET", "/donations/"+city.ID, "", nil, 401)
+	request(t, api, "GET", "/donations/"+city.ID, npoID, nil, 404)
+}
+
 func TestFloodAllocationAndRestart(t *testing.T) {
 	at := time.Date(2026, 12, 11, 1, 0, 0, 0, time.UTC)
 	clock := func() time.Time { return at }
