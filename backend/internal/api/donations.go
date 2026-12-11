@@ -87,7 +87,10 @@ type donationSummary struct {
 	ClosesAt  time.Time `json:"closes_at"`
 }
 
-const maxCents = 10_000_000_000
+const (
+	maxCents       = 10_000_000_000
+	maxDamageLevel = 10
+)
 
 var amountPattern = regexp.MustCompile(`^[0-9]+(\.[0-9]{1,2})?$`)
 
@@ -193,7 +196,12 @@ func (api *API) createDonation(c echo.Context) error {
 		return echo.NewHTTPError(http.StatusBadRequest, "invalid budget, policies or dates")
 	}
 	for _, rule := range terms.Policies {
-		if _, ok := cents(rule.GrantAmount); !ok || !validRange(rule.DamageLevelFrom, rule.DamageLevelTo) ||
+		if !validRange(rule.DamageLevelFrom, rule.DamageLevelTo) ||
+			(rule.DamageLevelFrom != nil && *rule.DamageLevelFrom > maxDamageLevel) ||
+			(rule.DamageLevelTo != nil && *rule.DamageLevelTo > maxDamageLevel) {
+			return echo.NewHTTPError(http.StatusBadRequest, "damage levels must be between 0 and 10, with from no greater than to")
+		}
+		if _, ok := cents(rule.GrantAmount); !ok ||
 			!validRange(rule.AgeFrom, rule.AgeTo) || (rule.Sex != "" && rule.Sex != "female" && rule.Sex != "male") {
 			return echo.NewHTTPError(http.StatusBadRequest, "invalid policy")
 		}

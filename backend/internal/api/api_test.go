@@ -46,6 +46,41 @@ func readJSON[T any](t *testing.T, body []byte) T {
 	return result
 }
 
+func TestDonationDamageLevelRange(t *testing.T) {
+	at := time.Date(2026, 12, 11, 1, 0, 0, 0, time.UTC)
+	api, err := NewDemo(func() time.Time { return at }, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	request(t, api, "POST", "/demo/flood/replay", municipalityID, nil, 201)
+	below, zero, ten, above := -1, 0, 10, 11
+	for _, tc := range []struct {
+		name     string
+		from, to *int
+		status   int
+		eligible int
+	}{
+		{"full range", &zero, &ten, 200, 2},
+		{"zero only", nil, &zero, 200, 1},
+		{"ten only", &ten, nil, 200, 0},
+		{"negative lower bound", &below, nil, 400, 0},
+		{"lower bound above ten", &above, nil, 400, 0},
+		{"upper bound above ten", nil, &above, 400, 0},
+		{"reversed bounds", &ten, &zero, 400, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := request(t, api, "POST", "/donations?preview=true", municipalityID, DonationRequest{
+				ProjectID: "project_arakawa_emergency", DonorID: municipalityID, Budget: "20.00",
+				OpensAt: at, ClosesAt: at.Add(time.Hour),
+				Policies: []policy{{GrantAmount: "10.00", DamageLevelFrom: tc.from, DamageLevelTo: tc.to}},
+			}, tc.status)
+			if tc.status == 200 && readJSON[donationDetail](t, body).EligibleNumber != tc.eligible {
+				t.Fatalf("unexpected number of eligible residents: %s", body)
+			}
+		})
+	}
+}
+
 func TestFloodAllocationAndRestart(t *testing.T) {
 	at := time.Date(2026, 12, 11, 1, 0, 0, 0, time.UTC)
 	clock := func() time.Time { return at }
