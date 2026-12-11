@@ -15,6 +15,8 @@ export type ViewDef = {
   creatorId?: string;
   /** POST /donations の donor_id(管理者は自治体緊急支援プールとして寄付する) */
   donorId?: string;
+  /** ヘッダーに出すナビゲーション */
+  nav: { label: string; path: string }[];
 };
 
 export const VIEWS: ViewDef[] = [
@@ -25,6 +27,11 @@ export const VIEWS: ViewDef[] = [
     home: "/admin/disasters",
     creatorId: "municipality",
     donorId: "municipal-pool",
+    nav: [
+      { label: "災害一覧", path: "/admin/disasters" },
+      { label: "プロジェクト一覧", path: "/admin/projects" },
+      { label: "プロジェクト作成", path: "/admin/projects/new" },
+    ],
   },
   {
     kind: "donor",
@@ -32,12 +39,14 @@ export const VIEWS: ViewDef[] = [
     description: "募集中のプロジェクトに寄付を作成する",
     home: "/donor/projects",
     donorId: "npo",
+    nav: [],
   },
   {
     kind: "resident",
     label: "被支援者",
     description: "割り当てられた給付を確認して受け取る",
     home: "/me/grants",
+    nav: [],
   },
 ];
 

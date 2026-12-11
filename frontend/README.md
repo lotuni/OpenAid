@@ -29,3 +29,7 @@ API の型・クライアント・モック(MSW)の説明、初期データ、�
 ## 画面選択とガード
 
 `/login` の画面選択(認証は再現しない)とガードの説明は [docs/view-select.md](./docs/view-select.md) を参照。
+
+## 管理者画面
+
+災害一覧・プロジェクト一覧・プロジェクト作成の説明は [docs/admin-projects.md](./docs/admin-projects.md) を参照。

@@ -1,5 +1,8 @@
 import { createBrowserRouter, Navigate } from "react-router";
 import { useCurrentView } from "../features/view/selection";
+import { DisastersPage } from "../pages/admin/DisastersPage";
+import { ProjectNewPage } from "../pages/admin/ProjectNewPage";
+import { ProjectsPage } from "../pages/admin/ProjectsPage";
 import { PlaceholderPage } from "../pages/PlaceholderPage";
 import { SelectViewPage } from "../pages/SelectViewPage";
 import { AppShell } from "./AppShell";
@@ -21,7 +24,23 @@ export const router = createBrowserRouter([
         path: "/admin/disasters",
         element: (
           <RequireView kind="admin">
-            <PlaceholderPage title="災害一覧(管理者)" note="ステップ 4 で災害一覧とプロジェクト作成を作る(仮の画面)" />
+            <DisastersPage />
+          </RequireView>
+        ),
+      },
+      {
+        path: "/admin/projects",
+        element: (
+          <RequireView kind="admin">
+            <ProjectsPage />
+          </RequireView>
+        ),
+      },
+      {
+        path: "/admin/projects/new",
+        element: (
+          <RequireView kind="admin">
+            <ProjectNewPage />
           </RequireView>
         ),
       },
