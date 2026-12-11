@@ -1,0 +1,4 @@
+.grid { display: grid; gap: var(--space-4); }
+.min200 { grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); }
+.min280 { grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr)); }
+.min360 { grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr)); }

@@ -1,0 +1,16 @@
+.figure { margin: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.bar {
+  display: flex; height: 20px; width: 100%;
+  border-radius: 999px; overflow: hidden;
+  background: var(--color-surface-muted);
+  border: 1px solid var(--color-border);
+}
+.segment { height: 100%; }
+.segment + .segment { border-left: 2px solid var(--color-surface); }
+.primary { background: var(--color-primary); }
+.secondary { background: var(--color-secondary); }
+.muted { background: var(--color-scale-1); }
+.legend { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); font-size: var(--font-size-sm); }
+.legendItem { display: inline-flex; align-items: center; gap: var(--space-1); }
+.swatch { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+.pct { color: var(--color-text-muted); }
