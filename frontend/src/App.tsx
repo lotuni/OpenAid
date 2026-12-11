@@ -1,11 +1,9 @@
-import { useState } from "react";
+import { Card, Layout } from "./ui";
 
 export default function App() {
-  const [count, setCount] = useState(0);
   return (
-    <main>
-      <h1>ft_xrpl2026</h1>
-      <button onClick={() => setCount((c) => c + 1)}>count is {count}</button>
-    </main>
+    <Layout title="ft_xrpl2026">
+      <Card title="基盤セットアップ完了">画面はステップ3以降で実装します。</Card>
+    </Layout>
   );
 }
