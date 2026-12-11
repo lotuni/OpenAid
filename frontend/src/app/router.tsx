@@ -4,6 +4,7 @@ import { DisastersPage } from "../pages/admin/DisastersPage";
 import { ProjectNewPage } from "../pages/admin/ProjectNewPage";
 import { ProjectsPage } from "../pages/admin/ProjectsPage";
 import { DonatePage } from "../pages/donor/DonatePage";
+import { DonationDetailPage } from "../pages/donor/DonationDetailPage";
 import { DonorProjectsPage } from "../pages/donor/DonorProjectsPage";
 import { ProjectDonationsPage } from "../pages/donor/ProjectDonationsPage";
 import { PlaceholderPage } from "../pages/PlaceholderPage";
@@ -60,6 +61,14 @@ export const router = createBrowserRouter([
         element: (
           <RequireView kind="donor">
             <ProjectDonationsPage />
+          </RequireView>
+        ),
+      },
+      {
+        path: "/donor/donations/:donationId",
+        element: (
+          <RequireView kind="donor">
+            <DonationDetailPage />
           </RequireView>
         ),
       },

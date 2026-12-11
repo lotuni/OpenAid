@@ -9,3 +9,4 @@ export { Stack } from "./Stack";
 export { Text } from "./Text";
 export { TextInput, NumberInput, DateTimeInput, Select, CheckboxGroup, type Option } from "./Inputs";
 export { Notice } from "./Notice";
+export { Stat, StatGrid } from "./Stat";
