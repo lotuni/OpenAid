@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -67,7 +68,7 @@ func TestFloodAllocationAndRestart(t *testing.T) {
 		t.Fatal("replay duplicated allocations or projects")
 	}
 	disasters := readJSON[struct{ Items []disaster }](t, request(t, a, "GET",
-		"/api/disasters?region=%E6%9D%B1%E4%BA%AC%E9%83%BD", "", nil, 200))
+		"/api/disasters?region="+url.QueryEscape("埼玉県"), "", nil, 200))
 	if len(disasters.Items) != 1 {
 		t.Fatal("registered disaster missing")
 	}
@@ -197,7 +198,7 @@ func TestTwoDonorsAndExpiredGrantRefund(t *testing.T) {
 	}
 	reconcile()
 	if got := summary(npoID); got.AvailableBudget != "970.00" || len(got.Regions) != 1 ||
-		got.Regions[0].Region != "東京都" || got.Regions[0].ReceivedCount != 1 ||
+		got.Regions[0].Region != "埼玉県" || got.Regions[0].ReceivedCount != 1 ||
 		got.Regions[0].ReceivedAmount != "30.00" || got.Regions[0].RefundedCount != 1 ||
 		got.Regions[0].RefundedAmount != "10.00" {
 		t.Fatalf("incorrect NPO totals: %+v", got)

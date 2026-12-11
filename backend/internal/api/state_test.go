@@ -26,8 +26,8 @@ func TestLegacySnapshotDropsSettlementIdentifiersOnStartup(t *testing.T) {
 		t.Fatal(err)
 	}
 	a := api.data.Allocations[0]
-	if a.ID != "grant_legacy" || usesBudget(a) || a.Results[settlement.Create].Status != settlement.Succeeded ||
-		a.Results[settlement.Refund].Status != settlement.Succeeded {
+	if a.ID != "grant_legacy" || usesBudget(a) || a.Results[settlement.Create] != settlement.Succeeded ||
+		a.Results[settlement.Refund] != settlement.Succeeded {
 		t.Fatalf("migration changed grant state: %+v", a)
 	}
 	payload, err := os.ReadFile(path)

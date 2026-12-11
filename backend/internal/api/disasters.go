@@ -1,8 +1,6 @@
 package api
 
 import (
-	_ "embed"
-	"encoding/json"
 	"maps"
 	"net/http"
 	"slices"
@@ -11,12 +9,10 @@ import (
 	"github.com/labstack/echo/v4"
 )
 
-//go:embed fixtures/arakawa-flood.json
-var arakawaFlood []byte
-
 const (
 	emergencyFloodDonationID = "donation_arakawa_pool"
 	emergencyFloodDisasterID = "disaster_arakawa_flood"
+	emergencyFloodProjectID  = "project_arakawa_emergency"
 	emergencyMinimumDamage   = 2
 )
 
@@ -38,22 +34,31 @@ type inundation struct {
 }
 
 type disaster struct {
-	ID         string    `json:"id"`
-	EventID    string    `json:"event_id"`
-	Name       string    `json:"name"`
-	Region     string    `json:"region"`
-	ObservedAt time.Time `json:"observed_at"`
+	ID                      string    `json:"id"`
+	EventID                 string    `json:"event_id"`
+	Name                    string    `json:"name"`
+	Region                  string    `json:"region"`
+	ObservedAt              time.Time `json:"observed_at"`
+	AssessmentStatus        string    `json:"assessment_status,omitempty"`
+	BulletinURL             string    `json:"bulletin_url,omitempty"`
+	FloodConfirmedThrough   time.Time `json:"flood_confirmed_through,omitzero"`
+	InundationSource        string    `json:"inundation_source,omitempty"`
+	InundationDownload      string    `json:"inundation_download,omitempty"`
+	InundationObservedAt    time.Time `json:"inundation_observed_at,omitzero"`
+	InundationArchiveMember string    `json:"inundation_archive_member,omitempty"`
+	InundationEvidence      []string  `json:"inundation_evidence,omitempty"`
 }
 
 type assessment struct {
-	Address         string
-	Latitude        float64
-	Longitude       float64
-	EstimatedBounds inundation
-	EventID         string
-	ObservedAt      time.Time
-	AssessedAt      time.Time
-	DamageLevel     int
+	Address           string
+	Latitude          float64
+	Longitude         float64
+	EstimatedBounds   *inundation `json:",omitempty"` // Legacy rectangle-based assessments.
+	InundationFeature int         `json:",omitempty"` // One-based index in the source GeoJSON.
+	EventID           string
+	ObservedAt        time.Time
+	AssessedAt        time.Time
+	DamageLevel       int
 }
 
 type project struct {
@@ -69,19 +74,26 @@ func (api *API) replayFlood(c echo.Context) error {
 	if staffID(c) != municipalityID {
 		return echo.NewHTTPError(http.StatusUnauthorized, "municipal authentication required")
 	}
-	var bulletin struct {
-		disaster
-		Bounds inundation `json:"estimated_inundation"`
-	}
-	if err := json.Unmarshal(arakawaFlood, &bulletin); err != nil {
+	replay, err := loadDemoFlood()
+	if err != nil {
 		return err
 	}
+	bulletin := replay.bulletin
 	api.mu.Lock()
 	defer api.mu.Unlock()
-	const projectID = "project_arakawa_emergency"
 	if existing, found := api.data.Disasters[bulletin.ID]; found {
-		return c.JSON(http.StatusOK, map[string]any{"disaster": existing, "project": api.data.Projects[projectID]})
+		return c.JSON(http.StatusOK, map[string]any{"disaster": existing, "project": api.data.Projects[emergencyFloodProjectID]})
 	}
+	p, err := api.startFloodSupport(bulletin, replay.area, emergencyFloodProjectID, emergencyFloodDonationID)
+	if err != nil {
+		return err
+	}
+	return c.JSON(http.StatusCreated, map[string]any{"disaster": bulletin, "project": p})
+}
+
+// startFloodSupport commits assessments, the project, and budget reservations together.
+// Callers hold api.mu and ensure this disaster has no emergency project.
+func (api *API) startFloodSupport(bulletin disaster, area floodArea, projectID, donationID string) (project, error) {
 	at := api.now()
 	p := project{
 		ID: projectID, DisasterIDs: []string{bulletin.ID}, Name: bulletin.Name + "・緊急支援",
@@ -90,20 +102,19 @@ func (api *API) replayFlood(c echo.Context) error {
 	assessments := make(map[string]assessment)
 	for _, person := range api.residents {
 		level := 0
-		b := bulletin.Bounds
-		if person.Latitude >= b.MinLatitude && person.Latitude <= b.MaxLatitude &&
-			person.Longitude >= b.MinLongitude && person.Longitude <= b.MaxLongitude {
+		feature := area.featureAt(position{person.Longitude, person.Latitude})
+		if feature != 0 {
 			level = emergencyMinimumDamage
 		}
 		assessments[person.ID] = assessment{
 			Address: person.Address, Latitude: person.Latitude, Longitude: person.Longitude,
-			EstimatedBounds: b, EventID: bulletin.EventID, ObservedAt: bulletin.ObservedAt,
+			InundationFeature: feature, EventID: bulletin.EventID, ObservedAt: bulletin.ObservedAt,
 			AssessedAt: at, DamageLevel: level,
 		}
 	}
 	minimumDamageLevel := emergencyMinimumDamage
 	fund := donation{
-		ID: emergencyFloodDonationID,
+		ID: donationID,
 		DonationRequest: DonationRequest{
 			ProjectID: projectID, DonorID: poolID, Budget: decimal(api.sources[poolID].BudgetCents),
 			Policies: []policy{{GrantAmount: "25.00", DamageLevelFrom: &minimumDamageLevel}},
@@ -113,11 +124,11 @@ func (api *API) replayFlood(c echo.Context) error {
 	proposed := api.data
 	proposed.Disasters = maps.Clone(api.data.Disasters)
 	proposed.Assessments = maps.Clone(api.data.Assessments)
-	proposed.Disasters[bulletin.ID] = bulletin.disaster
+	proposed.Disasters[bulletin.ID] = bulletin
 	proposed.Assessments[bulletin.ID] = assessments
 	eligible := api.plan(proposed, p, fund.Policies)
 	if sum(eligible) > api.availableBudget(poolID) {
-		return echo.NewHTTPError(http.StatusConflict, "emergency pool cannot cover the eligible residents")
+		return project{}, echo.NewHTTPError(http.StatusConflict, "emergency pool cannot cover the eligible residents")
 	}
 	if err := api.change(func() {
 		api.data.Disasters = proposed.Disasters
@@ -125,9 +136,9 @@ func (api *API) replayFlood(c echo.Context) error {
 		api.data.Assessments = proposed.Assessments
 		api.reserve(p, fund, eligible)
 	}); err != nil {
-		return err
+		return project{}, err
 	}
-	return c.JSON(http.StatusCreated, map[string]any{"disaster": bulletin.disaster, "project": p})
+	return p, nil
 }
 
 func (api *API) listDisasters(c echo.Context) error {
@@ -174,8 +185,12 @@ func (api *API) createProject(c echo.Context) error {
 	api.mu.Lock()
 	defer api.mu.Unlock()
 	for _, id := range p.DisasterIDs {
-		if _, ok := api.data.Disasters[id]; !ok {
+		d, ok := api.data.Disasters[id]
+		if !ok {
 			return echo.NewHTTPError(http.StatusBadRequest, "unknown disaster_id")
+		}
+		if d.AssessmentStatus == awaitingInundation || d.AssessmentStatus == floodCancelled {
+			return echo.NewHTTPError(http.StatusConflict, "inundation assessment is unavailable")
 		}
 	}
 	p.ID = opaqueID("project")

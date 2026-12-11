@@ -28,6 +28,11 @@ func main() {
 		return c.String(http.StatusOK, "Hello, Echo!")
 	})
 	backend.Register(e)
+	if directory := os.Getenv("XRPL_FLOOD_ORACLE_DIR"); directory != "" {
+		go backend.WatchFloods(context.Background(), directory, func(err error) {
+			e.Logger.Errorf("flood oracle: %v", err)
+		})
+	}
 
 	go func() {
 		ticker := time.NewTicker(time.Second)

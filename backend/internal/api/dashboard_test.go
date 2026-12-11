@@ -21,18 +21,19 @@ func TestDonationDashboard(t *testing.T) {
 		OpensAt: opensAt, ClosesAt: closesAt, Policies: []policy{{GrantAmount: "10.00"}},
 	}, 201))
 	path := "/donations/" + fund.ID + "/dashboard"
-	request(t, api, "GET", "/donations/unknown/dashboard", "", nil, 404)
+	request(t, api, "GET", path, "", nil, 401)
+	request(t, api, "GET", "/donations/unknown/dashboard", npoID, nil, 404)
 
-	check := func(used string, expected map[string]grantTotal) {
+	check := func(used string, expected map[string]dashboardTotal) {
 		t.Helper()
-		body := request(t, api, "GET", path, "", nil, 200)
+		body := request(t, api, "GET", path, npoID, nil, 200)
 		result := readJSON[donationDashboard](t, body)
 		if result.DonationID != fund.ID || result.ProjectID != fund.ProjectID || result.DonorID != npoID ||
 			!result.AsOf.Equal(at) || result.Budget != "25.00" || result.UsedBudget != used || len(result.Totals) != 5 {
 			t.Fatalf("unexpected dashboard: %s", body)
 		}
-		for _, status := range []string{claimable, processing, received, refundPending, refunded} {
-			want := grantTotal{Amount: "0.00"}
+		for _, status := range []string{claimable, processing, received, "refund_pending", "refunded"} {
+			want := dashboardTotal{Amount: "0.00"}
 			if total, ok := expected[status]; ok {
 				want = total
 			}
@@ -54,7 +55,7 @@ func TestDonationDashboard(t *testing.T) {
 	check("20.00", nil)
 
 	at = opensAt
-	check("20.00", map[string]grantTotal{claimable: {Count: 2, Amount: "20.00"}})
+	check("20.00", map[string]dashboardTotal{claimable: {Count: 2, Amount: "20.00"}})
 	grants := readJSON[struct{ Items []Grant }](t, request(t, api, "GET", "/me/grants", "resident-a", nil, 200))
 	for _, grant := range grants.Items {
 		if grant.DonationID != fund.ID {
@@ -67,11 +68,11 @@ func TestDonationDashboard(t *testing.T) {
 		}
 	}
 
-	one := grantTotal{Count: 1, Amount: "10.00"}
+	one := dashboardTotal{Count: 1, Amount: "10.00"}
 	at = closesAt
-	check("20.00", map[string]grantTotal{processing: one, refundPending: one})
+	check("20.00", map[string]dashboardTotal{processing: one, "refund_pending": one})
 	reconcile()
-	check("20.00", map[string]grantTotal{received: one, refundPending: one})
+	check("20.00", map[string]dashboardTotal{received: one, "refund_pending": one})
 	reconcile()
-	check("10.00", map[string]grantTotal{received: one, refunded: one})
+	check("10.00", map[string]dashboardTotal{received: one, "refunded": one})
 }

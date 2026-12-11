@@ -51,7 +51,7 @@ func eligibilityFixture(t *testing.T) (*API, *recordedCreates) {
 	return a, recorder
 }
 
-func TestEmergencyEscrowOnlyForResidentsInsideFloodBounds(t *testing.T) {
+func TestEmergencyEscrowUsesFloodBulletinAndInundationPolygon(t *testing.T) {
 	a, recorder := eligibilityFixture(t)
 	// The pool can cover just one award.
 	source := a.sources[poolID]
@@ -59,11 +59,21 @@ func TestEmergencyEscrowOnlyForResidentsInsideFloodBounds(t *testing.T) {
 	a.sources[poolID] = source
 	request(t, a, http.MethodPost, "/demo/flood/replay", municipalityID, nil, http.StatusCreated)
 	request(t, a, http.MethodPost, "/demo/flood/replay", municipalityID, nil, http.StatusOK)
-	if got := a.data.Assessments["disaster_arakawa_flood"]["resident-b"].DamageLevel; got != 0 {
-		t.Fatalf("fixture must include a resident outside the flood bounds, got damage level %d", got)
+	event := a.data.Disasters[emergencyFloodDisasterID]
+	wantTime := time.Date(2019, 10, 13, 0, 0, 0, 0, time.UTC)
+	if event.EventID != "830304006400" || !event.ObservedAt.Equal(wantTime) {
+		t.Fatalf("expected the archived Iruma bulletin, got %+v", event)
+	}
+	assessments := a.data.Assessments[emergencyFloodDisasterID]
+	if got := assessments["resident-a"]; got.DamageLevel != emergencyMinimumDamage || got.InundationFeature != 418 {
+		t.Fatalf("resident A should match the GSI inundation feature: %+v", got)
+	}
+	// Resident B is in a hole of the same polygon, within its outer ring.
+	if got := assessments["resident-b"]; got.DamageLevel != 0 || got.InundationFeature != 0 {
+		t.Fatalf("resident B should be excluded by the GeoJSON hole: %+v", got)
 	}
 	if len(a.data.Allocations) != 1 || a.data.Allocations[0].ResidentID != "resident-a" {
-		t.Fatalf("allocations must contain only the resident inside the flood bounds: %+v", a.data.Allocations)
+		t.Fatalf("allocations must contain only the resident in the inundation area: %+v", a.data.Allocations)
 	}
 	reconcileFlow(t, a)
 	reconcileFlow(t, a)

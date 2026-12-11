@@ -18,6 +18,7 @@ type snapshot struct {
 	Projects    map[string]project
 	Donations   map[string]donation
 	Assessments map[string]map[string]assessment
+	FloodAreas  map[string]floodWatch `json:",omitempty"`
 }
 
 const statusOnlySnapshot = 1
@@ -76,12 +77,12 @@ func newAPI(now func() time.Time, service settlement.Service, path string) (*API
 		},
 		residents: map[string]resident{
 			"resident-a": {
-				ID: "resident-a", Address: "荒川区南千住・架空住宅A", Wallet: "demo-resident-a",
-				Latitude: 35.738, Longitude: 139.799, Age: 42, Sex: "female",
+				ID: "resident-a", Address: "埼玉県・架空住宅A", Wallet: "demo-resident-a",
+				Latitude: 35.944014, Longitude: 139.521265, Age: 42, Sex: "female",
 			},
 			"resident-b": {
-				ID: "resident-b", Address: "荒川区南千住・架空住宅B", Wallet: "demo-resident-b",
-				Latitude: 35.735, Longitude: 139.795, Age: 45, Sex: "male",
+				ID: "resident-b", Address: "埼玉県・架空住宅B", Wallet: "demo-resident-b",
+				Latitude: 35.944014, Longitude: 139.522765, Age: 45, Sex: "male",
 			},
 		},
 	}
