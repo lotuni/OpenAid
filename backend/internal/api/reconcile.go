@@ -104,7 +104,7 @@ func (api *API) reconcileOperation(ctx context.Context, a *allocation, op settle
 	if err != nil {
 		return err
 	}
-	a.Results[op] = result
+	a.Results[op] = operationState{Status: result.Status}
 	switch {
 	case op == settlement.Create && result.Status == settlement.Succeeded:
 		a.Status = claimable

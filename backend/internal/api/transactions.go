@@ -26,9 +26,9 @@ func (api *API) donationTransactions(c echo.Context) error {
 		return echo.NewHTTPError(http.StatusUnauthorized, "donor authentication required")
 	}
 	api.mu.Lock()
-	defer api.mu.Unlock()
 	fund, ok := api.data.Donations[c.Param("donation_id")]
 	if !ok || !canViewDonation(owner, fund) {
+		api.mu.Unlock()
 		return echo.NewHTTPError(http.StatusNotFound, "donation not found")
 	}
 	items := make([]transaction, 0)
@@ -37,13 +37,23 @@ func (api *API) donationTransactions(c echo.Context) error {
 			continue
 		}
 		for _, op := range []settlement.Operation{settlement.Create, settlement.Claim, settlement.Refund} {
-			if result, ok := a.Results[op]; ok {
-				items = append(items, transaction{
-					GrantID: a.ID, Operation: op, Status: result.Status, TxHash: result.TxHash,
-					EscrowOwner: result.Escrow.Owner, EscrowSequence: result.Escrow.Sequence,
-				})
+			if _, ok := a.Results[op]; ok {
+				items = append(items, transaction{GrantID: a.ID, Operation: op})
 			}
 		}
+	}
+	api.mu.Unlock()
+
+	for i := range items {
+		item := &items[i]
+		result, err := api.service.Lookup(c.Request().Context(), item.GrantID, item.Operation)
+		if err != nil {
+			return echo.NewHTTPError(http.StatusServiceUnavailable, "settlement status unavailable").SetInternal(err)
+		}
+		item.Status = result.Status
+		item.TxHash = result.TxHash
+		item.EscrowOwner = result.Escrow.Owner
+		item.EscrowSequence = result.Escrow.Sequence
 	}
 	return c.JSON(http.StatusOK, map[string]any{"items": items})
 }

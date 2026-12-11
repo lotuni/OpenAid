@@ -61,12 +61,18 @@ func NewConnected(now func() time.Time, service settlement.Service, path, config
 }
 
 func (api *API) configureMode(mode string) error {
-	if api.data.Mode == mode {
-		return nil
-	}
-	if api.data.Mode != "" || (mode != "mock" && len(api.data.Allocations) != 0) {
+	if api.data.Mode != mode && (api.data.Mode != "" || (mode != "mock" && len(api.data.Allocations) != 0)) {
 		return fmt.Errorf("state path belongs to another settlement mode")
 	}
+	const statusOnlyVersion = 1
+	if api.data.Version > statusOnlyVersion {
+		return fmt.Errorf("unsupported state version %d", api.data.Version)
+	}
+	if api.data.Mode == mode && api.data.Version == statusOnlyVersion {
+		return nil
+	}
+	// Rewrite legacy snapshots on startup, including when no grant needs reconciliation.
 	api.data.Mode = mode
+	api.data.Version = statusOnlyVersion
 	return statefile.Save(api.path, &api.data)
 }

@@ -194,7 +194,7 @@ func TestFloodAllocationAndRestart(t *testing.T) {
 	allocation := a.data.Allocations[2]
 	saved := allocation.Results[settlement.Create]
 	lookup, err := a.service.Lookup(context.Background(), allocation.ID, settlement.Create)
-	if err != nil || saved != lookup || lookup.TxHash == "" {
+	if err != nil || saved.Status != lookup.Status || lookup.TxHash == "" {
 		t.Fatalf("persisted settlement cannot be reconciled: %v, %+v", err, lookup)
 	}
 	if a.data.Assessments[disasters.Items[0].ID]["resident-a"].AssessedAt.IsZero() {

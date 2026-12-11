@@ -45,7 +45,12 @@ type allocation struct {
 	ResidentID string
 	Region     string
 	Terms      settlement.Grant
-	Results    map[settlement.Operation]settlement.Result
+	// Keep the existing JSON shape so older snapshots can load just the status.
+	Results map[settlement.Operation]operationState
+}
+
+type operationState struct {
+	Status settlement.Status
 }
 
 type API struct {
@@ -64,7 +69,7 @@ func (api *API) newAllocation(residentID, fundingWallet string, grant Grant) *al
 	grant.ID = grants.NewID()
 	grant.Status = creating
 	return &allocation{
-		Grant: grant, ResidentID: residentID, Results: make(map[settlement.Operation]settlement.Result),
+		Grant: grant, ResidentID: residentID, Results: make(map[settlement.Operation]operationState),
 		Terms: settlement.Grant{
 			ID: grant.ID, FundingWallet: fundingWallet, RecipientWallet: api.residents[residentID].Wallet,
 			AmountRLUSD: grant.Amount, ClaimDeadline: grant.ClaimDeadline,
@@ -82,6 +87,7 @@ func (api *API) Register(e *echo.Echo) {
 	e.GET("/projects/:project_id/donations", api.listProjectDonations)
 	e.POST("/donations", api.createDonation)
 	e.GET("/donations/:donation_id", api.getDonation)
+	e.GET("/donations/:donation_id/dashboard", api.getDonationDashboard)
 	e.GET("/donations/:donation_id/transactions", api.donationTransactions)
 	e.GET("/donors/me/summary", api.donorSummary)
 }

@@ -7,7 +7,9 @@ import (
 	"time"
 )
 
-// ErrNotFound means no recorded operation matches the lookup key.
+// ErrNotFound means the adapter verified that the operation was not submitted.
+// An inconclusive lookup, including a transaction missing from the ledger alone,
+// must return a different error so the API can continue reconciliation.
 var ErrNotFound = errors.New("settlement operation not found")
 
 type Grant struct {

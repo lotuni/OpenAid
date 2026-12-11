@@ -11,6 +11,7 @@ import (
 )
 
 type snapshot struct {
+	Version     int
 	Mode        string
 	Allocations []*allocation
 	Disasters   map[string]disaster

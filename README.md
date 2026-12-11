@@ -10,7 +10,7 @@ XRPLアダプターのGoインターフェースは [settlement.Service](backend
 | --- | --- | --- |
 | `CreateEscrow` | 給付枠ID、資金元ウォレット、受取ウォレット、RLUSDの十進文字列、受取期限 | エスクローの作成元・シーケンス、取引ハッシュ、取引状態 |
 | `ClaimEscrow` / `RefundEscrow` | 給付枠ID | 同じ形式で送金・取消の取引結果 |
-| `Lookup` | 給付枠ID、操作 | 記録済みの結果。未記録なら `settlement.ErrNotFound` |
+| `Lookup` | 給付枠ID、操作 | 記録済みの結果。未送信を確認できた場合のみ `settlement.ErrNotFound` |
 
 期限は排他的です。取引状態は `pending`、`succeeded`、`failed` のいずれかで、`succeeded` は台帳での成功確定を表します。同じ給付枠IDと操作の再送は記録済みの結果を返します。通信エラーからの復旧時は、再送する前に `Lookup` で照合します。
 
@@ -82,7 +82,7 @@ curl -sS http://localhost:8080/projects/project_arakawa_emergency/donations
 
 同じ町内の住民Aは浸水推定範囲内（被害レベル2）、住民Bは範囲外（レベル0）です。寄付条件の `damage_level_from` と `damage_level_to` は `0`〜`10` の整数で、上下限を含みます。範囲外の値や上下限が逆の指定には `400` を返します。条件に複数一致した住民には最大の `grant_amount` を適用します。`sex` には `female` または `male` を指定できます。省略した条件は対象を絞りません。全対象者を賄えない場合は `409` を返し、割当は作成しません。
 
-給付枠・資金元・期限・処理結果と判定に用いた架空の住宅座標・根拠・時刻は、既定で `backend/demo-data/state.json` に保存されます。決済モックは同じパスに `.settlement` を付けたファイルに取引を保存します。別のデモデータを使うには `XRPL_API_STATE` に別のパスを指定し、各パスにつきサーバー1プロセスで動かします。
+給付枠・資金元・期限・決済の状態と判定に用いた架空の住宅座標・根拠・時刻は、既定で `backend/demo-data/state.json` に保存されます。決済モックの取引情報は同じパスに `.settlement` を付けた決済アダプター用ファイルに保存されます。旧形式のアプリ状態ファイルは、起動時に状態を引き継ぎ、取引識別子を除いた形式に更新します。別のデモデータを使うには `XRPL_API_STATE` に別のパスを指定し、各パスにつきサーバー1プロセスで動かします。
 
 ## 失効・還流と寄付元別の確認
 
@@ -93,7 +93,7 @@ curl -sS -H 'Authorization: Bearer demo-npo' http://localhost:8080/donors/me/sum
 curl -sS -H 'Authorization: Bearer demo-npo' 'http://localhost:8080/donations/<寄付ID>/transactions'
 ```
 
-`/donors/me/summary` は資金元ごとに `available_budget` と地域別の支払・還流件数およびRLUSD額を返します。自治体は本支援と緊急支援プールの内訳をそれぞれ確認できます。 `/donations/{donation_id}/transactions` は作成、送金、取消の状態、取引ハッシュ、エスクローの作成元とシーケンスを返します。
+`GET /donations/{donation_id}/dashboard` は、指定した寄付の予算、使用額、集計時刻、給付の5区分ごとの件数とRLUSD額を返します。 `/donors/me/summary` は資金元ごとに `available_budget` と地域別の支払・還流件数およびRLUSD額を返します。自治体は本支援と緊急支援プールの内訳をそれぞれ確認できます。 `/donations/{donation_id}/transactions` は、決済アダプターに照会した作成、送金、取消の状態、取引ハッシュ、エスクローの作成元とシーケンスを返します。照会できない場合は `503 Service Unavailable` を返します。
 
 自治体とNPOから住民Aへの送金2件、別枠の期限切れ、取消確定後の予算還流、取引ハッシュを一括で確認するには次を実行します。このテストでは決済モックと操作可能な時計を使います。
 
@@ -134,7 +134,7 @@ go run .
 
 - `PUT /v1/grants/{grant_id}/create` のJSON本文は `grant_id`、`funding_wallet`、`recipient_wallet`、`amount_rlusd`、`claim_deadline_at` です。
 - `PUT /v1/grants/{grant_id}/claim` と `PUT /v1/grants/{grant_id}/refund` はパスで給付枠を指定します。
-- `GET /v1/grants/{grant_id}/{operation}` で記録済みの状態を照合します。アダプターが未登録を確認できた場合のみ `404` を返します。タイムアウトや照合不能時はエラーを返します。
+- `GET /v1/grants/{grant_id}/{operation}` で記録済みの状態を照合します。アダプターが未送信を確認できた場合のみ `404` を返します。タイムアウトなどで未送信か判断できない場合はエラーを返します。
 - 各成功応答は `{"escrow":{"owner":"r…","sequence":123},"tx_hash":"…","status":"succeeded","failure_reason":""}` の形式です。`succeeded` は台帳確定後に返します。既に記録済みの同じ枠・操作の要求はその結果を再利用します。
 
 Testnet実演では、洪水電文の再生、本支援の作成、自治体とNPOによる住民Aへの支給、別の短期限枠の失効を順に実施します。取引一覧のそれぞれのハッシュをTestnet上で照合し、ドナー集計の支払と還流を確認します。現時点の確認は決済モックまでです。
