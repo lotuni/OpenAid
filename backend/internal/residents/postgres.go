@@ -105,6 +105,21 @@ CREATE TABLE IF NOT EXISTS resident_homes (
 );`
 
 func Save(ctx context.Context, db *sql.DB, profiles []Profile, areas map[string]Area, ifEmpty bool) error {
+	return save(ctx, db, profiles, areas, nil, ifEmpty)
+}
+
+type DemoPopulationArea struct {
+	PostalCode string
+	First      int
+	Count      int
+	Male       int
+}
+
+func SaveDemoPopulation(ctx context.Context, db *sql.DB, examples []Profile, areas map[string]Area, population []DemoPopulationArea, ifEmpty bool) error {
+	return save(ctx, db, examples, areas, population, ifEmpty)
+}
+
+func save(ctx context.Context, db *sql.DB, profiles []Profile, areas map[string]Area, population []DemoPopulationArea, ifEmpty bool) error {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -155,6 +170,21 @@ func Save(ctx context.Context, db *sql.DB, profiles []Profile, areas map[string]
 			ON CONFLICT (resident_id) DO UPDATE SET latitude = EXCLUDED.latitude, longitude = EXCLUDED.longitude`,
 			p.ID, p.Home.Latitude, p.Home.Longitude); err != nil {
 			return fmt.Errorf("save home for resident %s: %w", p.ID, err)
+		}
+	}
+	for _, area := range population {
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO residents (id, postal_code, wallet, age, sex)
+			SELECT id, $1, 'demo-' || id, (n * 37) % 101,
+				CASE WHEN n - $2 < $4 THEN 'male' ELSE 'female' END
+			FROM generate_series($2::integer, $3::integer) AS series(n)
+			CROSS JOIN LATERAL (SELECT 'resident-kawagoe-' || lpad(n::text, 6, '0') AS id) AS resident
+			ON CONFLICT (id) DO UPDATE SET postal_code = EXCLUDED.postal_code,
+				wallet = EXCLUDED.wallet, age = EXCLUDED.age, sex = EXCLUDED.sex
+			WHERE (residents.postal_code, residents.wallet, residents.age, residents.sex)
+				IS DISTINCT FROM (EXCLUDED.postal_code, EXCLUDED.wallet, EXCLUDED.age, EXCLUDED.sex)`,
+			area.PostalCode, area.First, area.First+area.Count-1, area.Male); err != nil {
+			return fmt.Errorf("save Kawagoe residents for postal code %s: %w", area.PostalCode, err)
 		}
 	}
 	return tx.Commit()

@@ -17,9 +17,21 @@ API はホストの `127.0.0.1:8080`、PostgreSQL は `127.0.0.1:5432` で利用
 
 給付判定には、住宅ごとに登録した座標（`home.latitude`、`home.longitude`）と浸水 GeoJSON を使います。住宅が浸水範囲の内側にあれば被害レベル 2 となり、給付条件の審査対象になります。範囲外、境界上、位置未登録の住宅は給付枠を作成しません。郵便番号の代表点は町域情報として保存します。既存の町域単位の判定記録も、新しい給付枠の作成には使用しません。
 
-`demo-residents.json` の架空住宅A・Bは、どちらも川越市鴨田（350-0844）です。2019年の荒川水系の浸水 GeoJSON を再生すると、約44 m離れた住宅Aは範囲内、住宅Bは範囲外となり、Aだけに緊急支援枠が作られます。初回取り込みには HeartRails Geo API への接続が必要です。外部 API に送る住民データは郵便番号だけです。
+Compose の初回起動では、川越市が公表した 2026 年 12 月 1 日時点の町字別人口を使い、人口のある 234 町字に計 353,163 人の架空住民を生成します。複数の地区に分かれた同じ町字は合算し、再掲分は除きます。人口の入力は [`kawagoe-population.json`](cmd/resident-import/kawagoe-population.json) に収録しています。[川越市の町字別人口](https://www.city.kawagoe.saitama.jp/shisei/tokei/1007912/1007916.html)
+
+`demo-residents.json` の架空住宅 A・B は、鴨田（350-0844）の人口に含まれます。生成した他の住民は住宅座標が未登録です。2019 年の浸水 GeoJSON を再生すると、約 44 m 離れた住宅 A と B のうち、範囲内の A に緊急支援枠が作られます。`-kawagoe-demo` では収録済みの郵便番号と代表点を使います。通常の JSON 取り込みでは、郵便番号を HeartRails Geo API に送ります。
+
+出典：[日本郵便の郵便番号データ](https://www.post.japanpost.jp/service/search/zipcode/download/utf-zip.html)、[Geolonia 住所データ](https://geolonia.github.io/japanese-addresses/)、[CODH 国勢調査町丁・字等別境界データセット](https://geoshape.ex.nii.ac.jp/ka/resource/11201.html)（e-Stat の令和 2 年国勢調査を加工）
 
 出典：「位置参照情報ダウンロードサービス」（国土交通省）を加工して作成
+
+既存のデモ DB に町字別の配分を取り込むには、同じ住民 ID で再生成してから API を再起動します。
+
+```sh
+docker compose run --build --rm resident-import \
+  resident-import -kawagoe-demo -file /opt/grant-api/demo-residents.json
+docker compose up --build -d --no-deps --force-recreate backend
+```
 
 登録内容を更新する場合は、同形式の JSON を用意します。住民 ID が既存なら上書きし、`home` を省略した住民の住宅座標は削除します。デモ認証トークンは `demo-<住民ID>` です。
 
@@ -45,7 +57,7 @@ curl -fsS -H 'Authorization: Bearer demo-resident-b' http://127.0.0.1:18084/me/g
 ```sh
 docker compose up -d --wait postgres
 export DATABASE_URL='postgres://grants:grants@127.0.0.1:5432/grants?sslmode=disable'
-go run ./cmd/resident-import -if-empty
+go run ./cmd/resident-import -if-empty -kawagoe-demo
 go run .
 ```
 
@@ -57,7 +69,7 @@ Vite の開発プロキシは `/api` を付けたまま転送します。Echo �
 
 ### XRPL Testnet
 
-給付 API と決済アダプターを同じプロセスで起動するには、前節の `DATABASE_URL` と住民の取り込みに加えて、以下を設定し、ホストの `backend` で `go run .` を実行します。Docker 側の `backend` を起動済みの場合は先に `docker compose stop backend` でポートを空けます。Testnet モードは `127.0.0.1:8080` で待ち受けます。
+Testnet では専用の PostgreSQL データベースを `DATABASE_URL` に指定し、`go run ./cmd/resident-import -if-empty` で住民 A・B を取り込みます。以下を設定し、ホストの `backend` で `go run .` を実行します。Docker 側の `backend` を起動済みの場合は先に `docker compose stop backend` でポートを空けます。Testnet モードは `127.0.0.1:8080` で待ち受けます。
 
 | 環境変数                | 設定                                                   |
 | ----------------------- | ------------------------------------------------------ |

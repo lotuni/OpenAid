@@ -14,13 +14,14 @@ import (
 func main() {
 	input := flag.String("file", "demo-residents.json", "JSON file with resident IDs, postal codes, and optional home coordinates")
 	ifEmpty := flag.Bool("if-empty", false, "seed only an empty resident table")
+	kawagoeDemo := flag.Bool("kawagoe-demo", false, "seed the Kawagoe demonstration population")
 	flag.Parse()
-	if err := run(*input, *ifEmpty); err != nil {
+	if err := run(*input, *ifEmpty, *kawagoeDemo); err != nil {
 		log.Fatal(err)
 	}
 }
 
-func run(input string, ifEmpty bool) error {
+func run(input string, ifEmpty, kawagoeDemo bool) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	db, err := residents.Open(ctx, os.Getenv("DATABASE_URL"))
@@ -33,12 +34,12 @@ func run(input string, ifEmpty bool) error {
 		if err := residents.Save(ctx, db, nil, nil, true); err != nil {
 			return err
 		}
-		current, err := residents.Load(ctx, db)
-		if err != nil {
+		var populated bool
+		if err := db.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM residents)").Scan(&populated); err != nil {
 			return err
 		}
-		if len(current) != 0 {
-			log.Printf("using %d existing PostgreSQL residents", len(current))
+		if populated {
+			log.Print("using existing PostgreSQL residents")
 			return nil
 		}
 	}
@@ -50,6 +51,17 @@ func run(input string, ifEmpty bool) error {
 	profiles, err := residents.ReadProfiles(file)
 	if err != nil {
 		return err
+	}
+	if kawagoeDemo {
+		population, areas, err := kawagoePopulation(profiles)
+		if err != nil {
+			return err
+		}
+		if err := residents.SaveDemoPopulation(ctx, db, profiles, areas, population, ifEmpty); err != nil {
+			return err
+		}
+		log.Printf("imported the Kawagoe demo population of %d residents", kawagoeTotal)
+		return nil
 	}
 	areas, err := residents.Resolve(ctx, &http.Client{Timeout: 25 * time.Second}, profiles)
 	if err != nil {

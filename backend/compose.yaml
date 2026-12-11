@@ -23,7 +23,7 @@ services:
 
   resident-import:
     <<: *app
-    command: ["resident-import", "-if-empty", "-file", "/opt/grant-api/demo-residents.json"]
+    command: ["resident-import", "-if-empty", "-kawagoe-demo", "-file", "/opt/grant-api/demo-residents.json"]
     depends_on:
       postgres:
         condition: service_healthy
