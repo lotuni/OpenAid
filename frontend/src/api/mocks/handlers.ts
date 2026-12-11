@@ -60,6 +60,10 @@ export const handlers: RequestHandler[] = [
     handle(({ params }) => db.getDonation(params.donationId)),
   ),
   http.get(
+    "/api/donations/:donationId/dashboard",
+    handle(({ params }) => db.getDashboard(params.donationId)),
+  ),
+  http.get(
     "/api/me/grants",
     handle(() => items(db.listMyGrants())),
   ),

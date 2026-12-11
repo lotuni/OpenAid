@@ -91,6 +91,37 @@ export type DonationSummary = {
   closes_at: DateTime;
 };
 
+// ---- ダッシュボード ----
+
+/**
+ * ダッシュボードの区分(GET /donations/{id}/dashboard)。
+ * - claimable: 資金拘束が確定し、受付期間内で受取可能
+ * - processing: 受取要求を受け付け、送金の結果を照合中(期限を過ぎても確定まではここ)
+ * - received: 送金の成功が確定
+ * - refund_pending: 資金拘束が確定した未受領枠で、期限切れ後の取消を待っているか、取消の結果を照合中
+ * - refunded: 取消の成功が確定
+ */
+export type DashboardBucket = "claimable" | "processing" | "received" | "refund_pending" | "refunded";
+
+/** count は給付枠数、amount はその金額の合計(RLUSD 十進文字列) */
+export type BucketTotal = { count: number; amount: Money };
+
+/**
+ * GET /donations/{id}/dashboard の応答。寄付 1 件の集計時点のスナップショット。
+ * - as_of: API が集計した時点(取引が台帳で確定した日時ではない)
+ * - used_budget: 予約中または支払済みで予算を使用している額(取消が成功した枠は含まない)
+ * - totals: 5 区分すべてが必ず入る(該当なしは { count: 0, amount: "0.00" })
+ */
+export type DonationDashboard = {
+  donation_id: string;
+  project_id: string;
+  donor_id: string;
+  as_of: DateTime;
+  budget: Money;
+  used_budget: Money;
+  totals: Record<DashboardBucket, BucketTotal>;
+};
+
 // ---- 被支援者 ----
 
 /**

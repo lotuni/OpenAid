@@ -6,6 +6,7 @@ import type {
   CreateProjectRequest,
   CreateProjectResponse,
   Disaster,
+  DonationDashboard,
   DonationDetail,
   DonationSummary,
   Grant,
@@ -15,8 +16,8 @@ import type {
 
 /**
  * DESIGN.md の API ごとの呼び出し関数。画面からは features/<name>/queries.ts 経由で使う(ステップ 3 以降)。
- * 対象は AGENTS.md §2.3 の API と、DESIGN.md の GET /projects/{id}/donations。
- * ダッシュボード(GET /donations/{id}/dashboard)は AGENTS.md §2.4 でスコープ外のため含めない。
+ * 対象は AGENTS.md §2.3 の API と、DESIGN.md(origin/main)の GET /projects/{id}/donations・
+ * GET /donations/{id}/dashboard。
  */
 export const api = {
   /** GET /disasters?region= */
@@ -34,6 +35,9 @@ export const api = {
     request<List<DonationSummary>>("GET", `/projects/${encodeURIComponent(projectId)}/donations`),
   /** GET /donations/{donation_id} */
   getDonation: (donationId: string) => request<DonationDetail>("GET", `/donations/${encodeURIComponent(donationId)}`),
+  /** GET /donations/{donation_id}/dashboard */
+  getDonationDashboard: (donationId: string) =>
+    request<DonationDashboard>("GET", `/donations/${encodeURIComponent(donationId)}/dashboard`),
 
   /** GET /me/grants */
   listMyGrants: () => request<List<Grant>>("GET", "/me/grants"),

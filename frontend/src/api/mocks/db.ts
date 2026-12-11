@@ -1,10 +1,13 @@
 import type {
   CreateDonationRequest,
   CreateProjectRequest,
+  DashboardBucket,
   Disaster,
+  DonationDashboard,
   DonationDetail,
   DonationSummary,
   Grant,
+  Money,
   Project,
 } from "../types";
 
@@ -13,11 +16,14 @@ import type {
  * - データはページを再読み込みすると初期状態に戻る
  * - 初期データは DESIGN.md の応答例(荒川水系洪水・緊急支援、自治体緊急支援プール、grant_001)をもとにし、
  *   期間は「今」を基準にずらしている(受付中として表示されるように)
+ * - 寄付詳細の donated_number / used_budget とダッシュボードは、給付枠の状態から計算する
  * - DESIGN.md に定義がない部分(災害の ID、エラー時のステータスや本文、本人の判定など)は仮置き
  */
 
 /** 受取要求から送金確定(processing → received)までの模擬時間 */
 const SETTLE_MS = 2_000;
+/** 期限切れから取消確定(refund_pending → refunded)までの模擬時間 */
+const REFUND_MS = 3_000;
 const HOUR_MS = 60 * 60 * 1000;
 
 /** 仮置き: エラー本文の形式は未確定(AGENTS.md §7)。ApiError が読める { message } で返す */
@@ -34,6 +40,15 @@ function toJst(ms: number): string {
   return new Date(ms + 9 * HOUR_MS).toISOString().replace(/\.\d{3}Z$/, "+09:00");
 }
 
+/** 金額は整数のセントで計算する(浮動小数を使わない) */
+function toCents(m: Money): number {
+  const [i, f = ""] = m.split(".");
+  return Number(i) * 100 + Number((f + "00").slice(0, 2));
+}
+function fromCents(c: number): Money {
+  return `${Math.floor(c / 100)}.${String(c % 100).padStart(2, "0")}`;
+}
+
 let seq = 0;
 function newId(prefix: string): string {
   seq += 1;
@@ -47,12 +62,29 @@ const DONOR_NAMES: Record<string, string> = {
   npo: "NPO",
 };
 
-type StoredGrant = Grant & { accepted_at?: number };
+/**
+ * 給付枠の内部状態。モックの給付枠はすべて資金拘束(エスクロー作成)が確定しているものとして扱う。
+ * - accepted_at: 受取要求の時刻。あれば SETTLE_MS 後に received になる
+ * - expired_at: 期限切れを検知した時刻。あれば REFUND_MS 後に取消が確定する
+ * - refund: 取消の状態。"hold" は確定させない(見た目の確認用)
+ */
+type StoredGrant = {
+  grant_id: string;
+  donation_id: string;
+  amount: Money;
+  claim_deadline_at: string;
+  status: "claimable" | "processing" | "received" | "expired";
+  accepted_at?: number;
+  expired_at?: number;
+  refund?: "pending" | "hold" | "done";
+};
+
+type StoredDonation = Omit<DonationDetail, "donated_number" | "used_budget">;
 
 type State = {
   disasters: Disaster[];
   projects: Project[];
-  donations: DonationDetail[];
+  donations: StoredDonation[];
   grants: StoredGrant[];
 };
 
@@ -67,39 +99,40 @@ function initialState(now: number): State {
     opens_at: opens,
     closes_at: closes,
   };
-  const donation: DonationDetail = {
+  const donation: StoredDonation = {
     id: "donation_arakawa_pool",
     project_id: project.id,
     donor_id: "municipal-pool",
-    budget: "100.00",
+    budget: "150.00",
     policies: [{ grant: "25.00", damage_level_from: 2, damage_level_to: 5, age_from: 0, age_to: 120, sex: "" }],
     opens_at: opens,
     closes_at: closes,
-    donated_number: 3,
-    used_budget: "75.00",
   };
-  const grant = (id: string, status: Grant["status"], deadline: number): StoredGrant => ({
+  const future = toJst(now + 24 * HOUR_MS);
+  const past = toJst(now - HOUR_MS);
+  const grant = (id: string, rest: Partial<StoredGrant>): StoredGrant => ({
     grant_id: id,
-    project_id: project.id,
-    project_name: project.name,
     donation_id: donation.id,
-    donor_name: DONOR_NAMES[donation.donor_id],
     amount: "25.00",
-    claim_deadline_at: toJst(deadline),
-    status,
+    claim_deadline_at: future,
+    status: "claimable",
+    ...rest,
   });
   return {
     // 仮置き: 災害の項目と ID は DESIGN.md に定義がない
     disasters: [{ id: "disaster_arakawa_flood", name: "荒川水系洪水", region: "東京都" }],
     projects: [project],
     donations: [donation],
-    // 画面を作りやすいよう、4 つの状態を 1 件ずつ用意する
+    // 画面を作りやすいよう、/me/grants の 4 状態とダッシュボードの 5 区分がすべて出るようにする
     grants: [
-      grant("grant_001", "claimable", now + 24 * HOUR_MS),
-      grant("grant_002", "received", now + 24 * HOUR_MS),
-      grant("grant_003", "claimable", now - HOUR_MS), // 期限切れ(読み出し時に expired になる)
-      // 処理中の見た目を確認できるよう、初期データの processing は確定させない(accepted_at を持たない)
-      grant("grant_004", "processing", now + 24 * HOUR_MS),
+      grant("grant_001", {}), // claimable
+      grant("grant_002", { status: "received" }), // received
+      // processing のまま確定させない(accepted_at を持たない)
+      grant("grant_004", { status: "processing" }),
+      // 期限切れ。取消を確定させない(/me/grants: expired、ダッシュボード: refund_pending)
+      grant("grant_003", { status: "expired", claim_deadline_at: past, expired_at: now - HOUR_MS, refund: "hold" }),
+      // 期限切れで取消済み(/me/grants: expired、ダッシュボード: refunded)
+      grant("grant_005", { status: "expired", claim_deadline_at: past, expired_at: now - HOUR_MS, refund: "done" }),
     ],
   };
 }
@@ -111,21 +144,72 @@ export function resetMockDb(): void {
   state = initialState(Date.now());
 }
 
-/** 時間経過で進む状態: 受取から SETTLE_MS で送金確定、期限を過ぎた受取可能枠は期限切れ */
-function grantView(g: StoredGrant, now: number): Grant {
+/**
+ * 時間経過で状態を進める(バックエンドの照合処理に相当)。
+ * - 受取要求から SETTLE_MS で送金確定
+ * - 期限を過ぎた受取可能枠は期限切れになり、取消が始まる。REFUND_MS で取消確定
+ * - 処理中の枠は期限を過ぎても確定まで processing のまま(DESIGN.md)
+ */
+function advance(g: StoredGrant, now: number): StoredGrant {
   if (g.status === "processing" && g.accepted_at !== undefined && now >= g.accepted_at + SETTLE_MS) {
     g.status = "received";
   }
   if (g.status === "claimable" && now >= Date.parse(g.claim_deadline_at)) {
     g.status = "expired";
+    g.expired_at = now;
+    g.refund = "pending";
   }
-  const { accepted_at: _omit, ...view } = g;
-  void _omit;
-  return view;
+  if (g.refund === "pending" && g.expired_at !== undefined && now >= g.expired_at + REFUND_MS) {
+    g.refund = "done";
+  }
+  return g;
+}
+
+function grantsOf(donationId: string, now: number): StoredGrant[] {
+  return state.grants.filter((g) => g.donation_id === donationId).map((g) => advance(g, now));
+}
+
+/** ダッシュボードの区分 */
+function bucketOf(g: StoredGrant): DashboardBucket {
+  if (g.status === "expired") return g.refund === "done" ? "refunded" : "refund_pending";
+  return g.status;
+}
+
+/** 予算を使用している額: 取消が確定した枠以外の合計 */
+function usedCents(grants: StoredGrant[]): number {
+  return grants.filter((g) => bucketOf(g) !== "refunded").reduce((s, g) => s + toCents(g.amount), 0);
+}
+
+function findDonation(id: string): StoredDonation {
+  const d = state.donations.find((x) => x.id === id);
+  if (!d) throw new MockHttpError(404, "donation not found");
+  return d;
+}
+
+function toDetail(d: StoredDonation, now: number): DonationDetail {
+  const grants = grantsOf(d.id, now);
+  return { ...d, donated_number: grants.length, used_budget: fromCents(usedCents(grants)) };
+}
+
+function toGrant(g: StoredGrant): Grant {
+  const d = state.donations.find((x) => x.id === g.donation_id)!;
+  const p = state.projects.find((x) => x.id === d.project_id)!;
+  return {
+    grant_id: g.grant_id,
+    project_id: p.id,
+    project_name: p.name,
+    donation_id: d.id,
+    donor_name: DONOR_NAMES[d.donor_id] ?? d.donor_id,
+    amount: g.amount,
+    claim_deadline_at: g.claim_deadline_at,
+    status: g.status,
+  };
 }
 
 const isOpen = (p: { opens_at: string; closes_at: string }, now: number) =>
   Date.parse(p.opens_at) <= now && now < Date.parse(p.closes_at);
+
+const BUCKETS: DashboardBucket[] = ["claimable", "processing", "received", "refund_pending", "refunded"];
 
 export const db = {
   /** GET /disasters?region= */
@@ -166,8 +250,8 @@ export const db = {
     if (!body.project_id || !body.donor_id || !body.budget || !body.policies?.length || !body.opens_at || !body.closes_at)
       throw new MockHttpError(400, "invalid donation");
     if (!state.projects.some((p) => p.id === body.project_id)) throw new MockHttpError(404, "project not found");
-    // 対象者の割り当て(エスクロー作成)はモックでは行わない。作成直後は 0 人・0.00
-    const donation: DonationDetail = {
+    // 対象者の割り当て(エスクロー作成)はモックでは行わない。作成直後は 0 件・0.00
+    const donation: StoredDonation = {
       id: newId("donation"),
       project_id: body.project_id,
       donor_id: body.donor_id,
@@ -175,14 +259,12 @@ export const db = {
       policies: body.policies,
       opens_at: body.opens_at,
       closes_at: body.closes_at,
-      donated_number: 0,
-      used_budget: "0.00",
     };
     state.donations.push(donation);
-    return donation;
+    return toDetail(donation, Date.now());
   },
 
-  /** GET /projects/{id}/donations: opens_at の昇順、同じなら id の昇順 */
+  /** GET /projects/{id}/donations: 受付前・受付中・受付終了を含む。opens_at の昇順、同じなら id の昇順 */
   listProjectDonations(projectId: string): DonationSummary[] {
     if (!state.projects.some((p) => p.id === projectId)) throw new MockHttpError(404, "project not found");
     return state.donations
@@ -200,9 +282,31 @@ export const db = {
 
   /** GET /donations/{id} */
   getDonation(id: string): DonationDetail {
-    const d = state.donations.find((x) => x.id === id);
-    if (!d) throw new MockHttpError(404, "donation not found");
-    return d;
+    return toDetail(findDonation(id), Date.now());
+  },
+
+  /**
+   * GET /donations/{id}/dashboard: 指定した寄付だけを集計する。5 区分すべてを返す。
+   * 仮置き: 閲覧権限は DESIGN.md に定義がないので確認しない
+   */
+  getDashboard(id: string): DonationDashboard {
+    const d = findDonation(id);
+    const now = Date.now();
+    const grants = grantsOf(d.id, now);
+    const totals = {} as DonationDashboard["totals"];
+    for (const b of BUCKETS) {
+      const inBucket = grants.filter((g) => bucketOf(g) === b);
+      totals[b] = { count: inBucket.length, amount: fromCents(inBucket.reduce((s, g) => s + toCents(g.amount), 0)) };
+    }
+    return {
+      donation_id: d.id,
+      project_id: d.project_id,
+      donor_id: d.donor_id,
+      as_of: toJst(now),
+      budget: d.budget,
+      used_budget: fromCents(usedCents(grants)),
+      totals,
+    };
   },
 
   /**
@@ -211,7 +315,7 @@ export const db = {
    */
   listMyGrants(): Grant[] {
     const now = Date.now();
-    return state.grants.map((g) => grantView(g, now));
+    return state.grants.map((g) => toGrant(advance(g, now)));
   },
 
   /**
@@ -223,7 +327,7 @@ export const db = {
     const g = state.grants.find((x) => x.grant_id === grantId);
     if (!g) throw new MockHttpError(404, "grant not found");
     const now = Date.now();
-    if (grantView(g, now).status !== "claimable") throw new MockHttpError(409, "grant is not claimable");
+    if (advance(g, now).status !== "claimable") throw new MockHttpError(409, "grant is not claimable");
     g.status = "processing";
     g.accepted_at = now;
   },

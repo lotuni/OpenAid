@@ -17,7 +17,7 @@ AGENTS.md の開発フロー **ステップ 2「型とモック」** の成果�
 
 ## 対象の API
 
-AGENTS.md §2.3 の 7 本と、DESIGN.md にある `GET /projects/{id}/donations`。
+AGENTS.md §2.3 の 7 本と、DESIGN.md(origin/main)にある `GET /projects/{id}/donations`・`GET /donations/{id}/dashboard`。
 
 | API | 関数 |
 |---|---|
@@ -27,10 +27,11 @@ AGENTS.md §2.3 の 7 本と、DESIGN.md にある `GET /projects/{id}/donations
 | `POST /donations` | `api.createDonation(body)` |
 | `GET /projects/{id}/donations` | `api.listProjectDonations(projectId)` |
 | `GET /donations/{id}` | `api.getDonation(id)` |
+| `GET /donations/{id}/dashboard` | `api.getDonationDashboard(id)` |
 | `GET /me/grants` | `api.listMyGrants()` |
 | `POST /accept` | `api.accept({ grant_id })` |
 
-`GET /donations/{id}/dashboard` は DESIGN.md にあるが、AGENTS.md §2.4 でスコープ外なので入れていない。
+ダッシュボードは AGENTS.md §2.4 ではスコープ外だが、契約が DESIGN.md(origin/main)で決まっているため、指示を受けて含めた。
 
 ## モックの使い方
 
@@ -43,18 +44,28 @@ VITE_USE_MOCK=true npm run dev
 
 - 災害: `disaster_arakawa_flood`(荒川水系洪水、東京都)
 - プロジェクト: `project_arakawa_emergency`(荒川水系洪水・緊急支援、受付中)
-- 寄付: `donation_arakawa_pool`(自治体緊急支援プール、予算 100.00)
-- 給付枠(`/me/grants`): 4 つの状態を 1 件ずつ用意している
+- 寄付: `donation_arakawa_pool`(自治体緊急支援プール、予算 150.00、使用額 100.00)
+- 給付枠: すべて 25.00。`/me/grants` の 4 状態と、ダッシュボードの 5 区分がすべて出るようにしてある
 
-| grant_id | 状態 | 説明 |
-|---|---|---|
-| `grant_001` | `claimable` | 受け取れる。受け取ると `processing` になり、2 秒後に `received` になる |
-| `grant_002` | `received` | 受取済み |
-| `grant_003` | `expired` | 期限切れ |
-| `grant_004` | `processing` | 処理中のまま変わらない(見た目の確認用) |
+| grant_id | `/me/grants` | ダッシュボード | 説明 |
+|---|---|---|---|
+| `grant_001` | `claimable` | `claimable` | 受け取ると `processing` になり、2 秒後に `received` になる |
+| `grant_002` | `received` | `received` | 受取済み |
+| `grant_004` | `processing` | `processing` | 処理中のまま変わらない(見た目の確認用) |
+| `grant_003` | `expired` | `refund_pending` | 期限切れで、取消が確定しないまま残る(見た目の確認用) |
+| `grant_005` | `expired` | `refunded` | 期限切れで、取消済み |
 
+時間経過の動き(バックエンドの照合処理のまね):
+
+- 受取 → `processing` → 2 秒後に `received`
+- 受取可能のまま期限を過ぎる → `/me/grants` では `expired`、ダッシュボードでは `refund_pending` → 3 秒後に `refunded`。`refunded` になると `used_budget` から外れる
+- `processing` の枠は期限を過ぎても、確定するまで `processing` のまま(DESIGN.md のとおり)
+
+その他:
+
+- 寄付詳細の `donated_number`(給付枠の数)と `used_budget`、ダッシュボードの数字は、どれも給付枠の状態から計算するので食い違わない。
 - データはページを再読み込みすると初期状態に戻る。
-- 作成した寄付に対象者の割り当て(エスクロー作成)は起きない。作成直後は `donated_number: 0`、`used_budget: "0.00"`。
+- 作成した寄付に対象者の割り当て(エスクロー作成)は起きない。作成直後は `donated_number: 0`、`used_budget: "0.00"`、ダッシュボードはすべて 0。
 
 ## 仮置きにした点(DESIGN.md・AGENTS.md に定義がない)
 
@@ -70,9 +81,10 @@ VITE_USE_MOCK=true npm run dev
 | policy の金額 | DESIGN.md の `"grant?"` を、名前 `grant`・省略可として扱う | `types.ts` `Policy` |
 | policy の `sex` | 文字列。値の候補は未定義(モックの初期データでは `""` を「指定なし」として使用) | `types.ts`, `mocks/db.ts` |
 | `damage_level` | 数値。段階・意味は未定義 | `types.ts` |
+| ダッシュボードの閲覧権限 | 確認しない(誰でも取得できる) | `mocks/db.ts` |
 | エラーの本文と、失敗時のステータス | `{ "message": "..." }`。存在しない → 404、入力不正 → 400、受取できない → 409 | `mocks/` |
 
 ## 確認方法
 
 - `npm run build` と `npm run lint` が通る。
-- MSW のハンドラを `msw/node` で動かし、`endpoints.ts` 経由で全 API を呼ぶテストを実施した(全件の応答、404 / 400 / 409、受取 → `processing` → 2 秒後 `received`、期限切れの `expired`)。テストスクリプトはリポジトリには含めていない。
+- MSW のハンドラを `msw/node` で動かし、`endpoints.ts` 経由で全 API を呼ぶテスト(27 項目)を実施した。全件の応答、404 / 400 / 409、受取 → `processing` → `received`、ダッシュボードの 5 区分と寄付詳細の一致、期限切れ → `refund_pending` → `refunded` で `used_budget` が減ること、期限後も `processing` が残ることを確認した。テストスクリプトはリポジトリには含めていない。
