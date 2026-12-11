@@ -1,0 +1,4 @@
+[
+  {"id":"resident-a","postal_code":"350-0848","wallet":"demo-resident-a","age":42,"sex":"female"},
+  {"id":"resident-b","postal_code":"350-0844","wallet":"demo-resident-b","age":45,"sex":"male"}
+]

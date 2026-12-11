@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/kasa-kasa-kasa/ft_xrpl2026/backend/internal/api"
+	"github.com/kasa-kasa-kasa/ft_xrpl2026/backend/internal/residents"
 	"github.com/kasa-kasa-kasa/ft_xrpl2026/backend/internal/settlement"
 	"github.com/labstack/echo/v4"
 )
@@ -19,7 +20,13 @@ func main() {
 	e := echo.New()
 	endpoint := os.Getenv("XRPL_SETTLEMENT_URL")
 	mode := os.Getenv("XRPL_SETTLEMENT_MODE")
-	backend, err := openAPI(mode, endpoint)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	profiles, err := residents.LoadFromEnvironment(ctx)
+	cancel()
+	if err != nil {
+		e.Logger.Fatal(err)
+	}
+	backend, err := openAPI(mode, endpoint, profiles)
 	if err != nil {
 		e.Logger.Fatal(err)
 	}
@@ -51,7 +58,7 @@ func main() {
 	e.Logger.Fatal(e.Start(address))
 }
 
-func openAPI(mode, endpoint string) (*api.API, error) {
+func openAPI(mode, endpoint string, profiles map[string]residents.Profile) (*api.API, error) {
 	path := os.Getenv("XRPL_API_STATE")
 	walletConfig := os.Getenv("XRPL_WALLET_CONFIG")
 	switch mode {
@@ -89,17 +96,17 @@ func openAPI(mode, endpoint string) (*api.API, error) {
 		if err != nil {
 			return nil, err
 		}
-		return api.NewConnected(time.Now, service, path, walletConfig)
+		return api.NewConnected(time.Now, service, path, walletConfig, profiles)
 	}
 	if endpoint != "" {
 		service, err := settlement.NewHTTPClient(endpoint, os.Getenv("XRPL_SETTLEMENT_TOKEN"))
 		if err != nil {
 			return nil, err
 		}
-		return api.NewConnected(time.Now, service, path, walletConfig)
+		return api.NewConnected(time.Now, service, path, walletConfig, profiles)
 	}
 	if path == "" {
 		path = "demo-data/state.json"
 	}
-	return api.NewDemo(time.Now, path)
+	return api.NewDemo(time.Now, path, profiles)
 }

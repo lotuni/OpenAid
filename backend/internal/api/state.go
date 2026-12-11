@@ -6,6 +6,7 @@ import (
 	"maps"
 	"time"
 
+	"github.com/kasa-kasa-kasa/ft_xrpl2026/backend/internal/residents"
 	"github.com/kasa-kasa-kasa/ft_xrpl2026/backend/internal/settlement"
 	"github.com/kasa-kasa-kasa/ft_xrpl2026/backend/internal/statefile"
 )
@@ -48,7 +49,7 @@ func (statuses *operationStatuses) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-func NewDemo(now func() time.Time, path string) (*API, error) {
+func NewDemo(now func() time.Time, path string, profiles map[string]residents.Profile) (*API, error) {
 	mockPath := ""
 	if path != "" {
 		mockPath = path + ".settlement"
@@ -57,7 +58,7 @@ func NewDemo(now func() time.Time, path string) (*API, error) {
 	if err != nil {
 		return nil, err
 	}
-	api, err := newAPI(now, mock, path)
+	api, err := newAPI(now, mock, path, profiles)
 	if err != nil {
 		return nil, err
 	}
@@ -68,23 +69,14 @@ func NewDemo(now func() time.Time, path string) (*API, error) {
 	return api, nil
 }
 
-func newAPI(now func() time.Time, service settlement.Service, path string) (*API, error) {
+func newAPI(now func() time.Time, service settlement.Service, path string, profiles map[string]residents.Profile) (*API, error) {
 	api := &API{
 		now: now, service: service, path: path, sources: maps.Clone(demoDonors),
 		data: snapshot{
 			Disasters: map[string]disaster{}, Projects: map[string]project{},
 			Donations: map[string]donation{}, Assessments: map[string]map[string]assessment{},
 		},
-		residents: map[string]resident{
-			"resident-a": {
-				ID: "resident-a", Address: "埼玉県・架空住宅A", Wallet: "demo-resident-a",
-				Latitude: 35.944014, Longitude: 139.521265, Age: 42, Sex: "female",
-			},
-			"resident-b": {
-				ID: "resident-b", Address: "埼玉県・架空住宅B", Wallet: "demo-resident-b",
-				Latitude: 35.944014, Longitude: 139.522765, Age: 45, Sex: "male",
-			},
-		},
+		residents: maps.Clone(profiles),
 	}
 	if err := statefile.Load(path, &api.data); err != nil {
 		return nil, err

@@ -10,7 +10,7 @@ import (
 
 func TestDonationDashboard(t *testing.T) {
 	at := time.Date(2026, 12, 11, 1, 0, 0, 0, time.UTC)
-	api, err := NewDemo(func() time.Time { return at }, "")
+	api, err := newTestDemo(func() time.Time { return at }, "")
 	if err != nil {
 		t.Fatal(err)
 	}

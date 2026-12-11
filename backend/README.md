@@ -1,8 +1,44 @@
 # バックエンド
 
-## バックエンドの起動
+## Docker Compose で起動
 
-`backend` で `go run .` を実行すると、Echo API と照合処理がポート 8080 で起動します。標準設定では永続モックが XRPL の確定を再現します。状態は `demo-data/state.json` と `demo-data/state.json.settlement` に保存されます。
+`backend` ディレクトリで実行します。PostgreSQL、デモ住民の初回取り込み、Echo API が順に起動します。
+
+```sh
+docker compose up --build -d
+curl -fsS http://127.0.0.1:8080/
+```
+
+API はホストの `127.0.0.1:8080`、PostgreSQL は `127.0.0.1:5432` で利用できます。ホスト側のポートは `BACKEND_PORT` と `POSTGRES_PORT` で変更できます。住民と郵便番号のデータは `postgres-data`、給付状態とモック決済の状態は `backend-data` に永続化します。PostgreSQL の Compose 設定はローカル実演用です。
+
+### 郵便番号から居住エリアを登録
+
+[HeartRails Geo API](https://geoapi.heartrails.com/api.html#postal) の `searchByPostal` に郵便番号を渡し、町域名と代表点の緯度・経度を取得します。対応する町域・代表点は PostgreSQL の `postal_areas` に、住民 ID・郵便番号・年齢・性別・受取ウォレットは `residents` に保存します。API は起動時に取り込んだデータを読み込みます。
+
+郵便番号で特定できる位置の粒度は町域です。API が同じ町域について複数の代表点を返した場合、すべて浸水範囲内なら被害レベル 2、すべて範囲外ならレベル 0 と判定します。内外が混在する場合は給付対象から保留し、判定記録に `LocationUncertain` を残します。郵便番号が複数の町域に対応する場合や代表点が見つからない場合、取り込みはエラーになります。
+
+デモ住民は `demo-residents.json` に郵便番号で定義しています。荒川水系の洪水再生は、川越市下老袋（350-0848）の住民Aと鴨田（350-0844）の住民Bで判定が分かれる構成です。初回取り込みには HeartRails Geo API への接続が必要です。外部 API に送る住民データは郵便番号だけです。
+
+出典：「位置参照情報ダウンロードサービス」（国土交通省）を加工して作成
+
+登録内容を更新する場合は、同形式の JSON を用意します。住民 ID が既存なら上書きします。デモ認証トークンは `demo-<住民ID>` です。
+
+```sh
+docker compose run --rm -v "$PWD/residents.json:/input/residents.json:ro" \
+  resident-import resident-import -file /input/residents.json
+docker compose restart backend
+```
+
+#### ホストから Go を実行する場合
+
+```sh
+docker compose up -d --wait postgres
+export DATABASE_URL='postgres://grants:grants@127.0.0.1:5432/grants?sslmode=disable'
+go run ./cmd/resident-import -if-empty
+go run .
+```
+
+ホスト実行時の給付状態の既定値は `demo-data/state.json`、モック決済の状態は `demo-data/state.json.settlement` です。
 
 Vite の開発プロキシは `/api` を付けたまま転送します。Echo では `/api/me/grants` のようなプロキシ経由のパスと、`/me/grants` のような直接呼び出し用のパスをどちらも使えます。
 
@@ -10,7 +46,7 @@ Vite の開発プロキシは `/api` を付けたまま転送します。Echo �
 
 ### XRPL Testnet
 
-給付 API と決済アダプターを同じプロセスで起動するには、以下を設定して `backend` で `go run .` を実行します。Testnet モードは `127.0.0.1:8080` で待ち受けます。
+給付 API と決済アダプターを同じプロセスで起動するには、前節の `DATABASE_URL` と住民の取り込みに加えて、以下を設定し、ホストの `backend` で `go run .` を実行します。Docker 側の `backend` を起動済みの場合は先に `docker compose stop backend` でポートを空けます。Testnet モードは `127.0.0.1:8080` で待ち受けます。
 
 | 環境変数 | 設定 |
 | --- | --- |

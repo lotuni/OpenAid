@@ -73,7 +73,7 @@ func TestGSICatalogOnlyAssessesUnambiguousFlood(t *testing.T) {
 			statePath := filepath.Join(t.TempDir(), "state.json")
 			open := func() *API {
 				t.Helper()
-				a, err := NewDemo(func() time.Time { return at.Add(time.Hour) }, statePath)
+				a, err := newTestDemo(func() time.Time { return at.Add(time.Hour) }, statePath)
 				if err != nil {
 					t.Fatal(err)
 				}

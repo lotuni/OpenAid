@@ -44,7 +44,7 @@ func eligibilityFixture(t *testing.T) (*API, *recordedCreates) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := newAPI(clock, client, "")
+	a, err := newTestAPI(clock, client, "")
 	if err != nil {
 		t.Fatal(err)
 	}

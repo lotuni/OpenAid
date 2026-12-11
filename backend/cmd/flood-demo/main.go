@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/kasa-kasa-kasa/ft_xrpl2026/backend/internal/api"
+	"github.com/kasa-kasa-kasa/ft_xrpl2026/backend/internal/residents"
 	"github.com/labstack/echo/v4"
 )
 
@@ -28,7 +29,11 @@ func main() {
 func run() error {
 	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
 	defer cancel()
-	backend, err := api.NewDemo(time.Now, "")
+	profiles, err := residents.LoadFromEnvironment(ctx)
+	if err != nil {
+		return err
+	}
+	backend, err := api.NewDemo(time.Now, "", profiles)
 	if err != nil {
 		return err
 	}

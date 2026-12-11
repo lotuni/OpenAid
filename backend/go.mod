@@ -5,6 +5,7 @@ go 1.27.5
 require (
 	github.com/Peersyst/xrpl-go v0.3.1
 	github.com/labstack/echo/v4 v4.16.6
+	github.com/lib/pq v1.10.9
 	golang.org/x/net v0.60.0
 	golang.org/x/text v0.42.0
 )

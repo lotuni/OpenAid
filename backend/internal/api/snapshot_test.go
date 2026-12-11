@@ -18,7 +18,7 @@ func TestLegacyStateDropsTransactionDetailsOnOpen(t *testing.T) {
 	if err := os.WriteFile(path, before, 0600); err != nil {
 		t.Fatal(err)
 	}
-	a, err := NewDemo(time.Now, path)
+	a, err := newTestDemo(time.Now, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,7 +33,7 @@ func TestLegacyStateDropsTransactionDetailsOnOpen(t *testing.T) {
 		bytes.Contains(after, []byte("Sequence")) || !bytes.Contains(after, []byte(`"create":"succeeded"`)) {
 		t.Fatalf("expected a status-only snapshot: %s", after)
 	}
-	a, err = NewDemo(time.Now, path)
+	a, err = newTestDemo(time.Now, path)
 	if err != nil || a.data.Allocations[0].Status != claimable {
 		t.Fatalf("cannot reopen migrated snapshot: %v", err)
 	}
@@ -41,7 +41,7 @@ func TestLegacyStateDropsTransactionDetailsOnOpen(t *testing.T) {
 
 func TestProjectDonationListShowsOnlyPublicFieldsInDateAndIDOrder(t *testing.T) {
 	at := time.Date(2026, 12, 11, 1, 0, 0, 0, time.UTC)
-	a, err := NewDemo(func() time.Time { return at }, "")
+	a, err := newTestDemo(func() time.Time { return at }, "")
 	if err != nil {
 		t.Fatal(err)
 	}

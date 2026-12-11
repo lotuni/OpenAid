@@ -36,7 +36,7 @@ func TestLegacyEmergencyGrantRecovery(t *testing.T) {
 			}
 			ctx := t.Context()
 			path := filepath.Join(t.TempDir(), "legacy.json")
-			a, err := newAPI(clock, client, path)
+			a, err := newTestAPI(clock, client, path)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -74,7 +74,7 @@ func TestLegacyEmergencyGrantRecovery(t *testing.T) {
 			}); err != nil {
 				t.Fatal(err)
 			}
-			a, err = newAPI(clock, client, path)
+			a, err = newTestAPI(clock, client, path)
 			if err != nil {
 				t.Fatal(err)
 			}

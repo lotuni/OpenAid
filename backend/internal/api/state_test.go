@@ -21,7 +21,7 @@ func TestLegacySnapshotDropsSettlementIdentifiersOnStartup(t *testing.T) {
 	if err := os.WriteFile(path, []byte(legacy), 0600); err != nil {
 		t.Fatal(err)
 	}
-	api, err := NewDemo(time.Now, path)
+	api, err := newTestDemo(time.Now, path)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -48,7 +48,7 @@ func readJSON[T any](t *testing.T, body []byte) T {
 
 func TestDonationDamageLevelRange(t *testing.T) {
 	at := time.Date(2026, 12, 11, 1, 0, 0, 0, time.UTC)
-	api, err := NewDemo(func() time.Time { return at }, "")
+	api, err := newTestDemo(func() time.Time { return at }, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,7 +87,7 @@ func TestFloodAllocationAndRestart(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "state.json")
 	open := func() *API {
 		t.Helper()
-		a, err := NewDemo(clock, path)
+		a, err := newTestDemo(clock, path)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -166,7 +166,7 @@ func TestTwoDonorsAndExpiredGrantRefund(t *testing.T) {
 	at := time.Date(2026, 12, 11, 1, 0, 0, 0, time.UTC)
 	clock := func() time.Time { return at }
 	path := filepath.Join(t.TempDir(), "state.json")
-	a, err := NewDemo(clock, path)
+	a, err := newTestDemo(clock, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -227,7 +227,7 @@ func TestTwoDonorsAndExpiredGrantRefund(t *testing.T) {
 	if got := summary(npoID); got.AvailableBudget != "960.00" || got.Regions[0].RefundedCount != 0 {
 		t.Fatalf("pending cancellation released the budget: %+v", got)
 	}
-	a, err = NewDemo(clock, path)
+	a, err = newTestDemo(clock, path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -282,7 +282,7 @@ func (s *ambiguousClaim) ClaimEscrow(ctx context.Context, id string) (settlement
 func TestClaimTimeoutReconcilesBeforeRetry(t *testing.T) {
 	at := time.Date(2026, 12, 11, 1, 0, 0, 0, time.UTC)
 	clock := func() time.Time { return at }
-	a, err := NewDemo(clock, "")
+	a, err := newTestDemo(clock, "")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -2,10 +2,12 @@ package api
 
 import (
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/kasa-kasa-kasa/ft_xrpl2026/backend/internal/grants"
+	"github.com/kasa-kasa-kasa/ft_xrpl2026/backend/internal/residents"
 	"github.com/kasa-kasa-kasa/ft_xrpl2026/backend/internal/settlement"
 	"github.com/labstack/echo/v4"
 )
@@ -19,15 +21,7 @@ const (
 	failed     = "failed"
 )
 
-type resident struct {
-	ID        string
-	Address   string
-	Wallet    string
-	Latitude  float64
-	Longitude float64
-	Age       int
-	Sex       string
-}
+type resident = residents.Profile
 
 type Grant struct {
 	ID            string    `json:"grant_id"`
@@ -94,8 +88,8 @@ func (api *API) registerRoutes(e *echo.Group) {
 
 func (api *API) residentID(c echo.Context) (string, error) {
 	auth := c.Request().Header.Get("Authorization")
-	for _, id := range []string{"resident-a", "resident-b"} {
-		if auth == "Bearer demo-"+id {
+	if id, ok := strings.CutPrefix(auth, "Bearer demo-"); ok {
+		if _, exists := api.residents[id]; exists {
 			return id, nil
 		}
 	}

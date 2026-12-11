@@ -58,7 +58,7 @@ func TestFloodFeedWaitsForMatchingInundationAcrossRestart(t *testing.T) {
 	directory := t.TempDir()
 	open := func() *API {
 		t.Helper()
-		a, err := NewDemo(func() time.Time { return at.Add(time.Hour) }, filepath.Join(directory, "state.json"))
+		a, err := newTestDemo(func() time.Time { return at.Add(time.Hour) }, filepath.Join(directory, "state.json"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -149,7 +149,7 @@ func TestFloodFeedWaitsForMatchingInundationAcrossRestart(t *testing.T) {
 
 func TestFloodFeedDistinguishesEpisodesAndWithdrawals(t *testing.T) {
 	at := time.Date(2026, 8, 20, 3, 10, 0, 0, time.UTC)
-	a, err := NewDemo(func() time.Time { return at }, "")
+	a, err := newTestDemo(func() time.Time { return at }, "")
 	if err != nil {
 		t.Fatal(err)
 	}

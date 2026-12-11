@@ -19,7 +19,7 @@ func connectedFixture(t *testing.T, clock func() time.Time) (*API, *settlement.M
 	if err != nil {
 		t.Fatal(err)
 	}
-	a, err := newAPI(clock, client, filepath.Join(t.TempDir(), "grants.json"))
+	a, err := newTestAPI(clock, client, filepath.Join(t.TempDir(), "grants.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,0 +1,147 @@
+package residents
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+
+	_ "github.com/lib/pq"
+)
+
+type Point struct {
+	Latitude  float64 `json:"latitude"`
+	Longitude float64 `json:"longitude"`
+}
+
+type Profile struct {
+	ID         string  `json:"id"`
+	PostalCode string  `json:"postal_code"`
+	Address    string  `json:"address"`
+	Wallet     string  `json:"wallet"`
+	Age        int     `json:"age"`
+	Sex        string  `json:"sex"`
+	Points     []Point `json:"points"`
+}
+
+type Area struct {
+	Address string
+	Points  []Point
+}
+
+func Open(ctx context.Context, databaseURL string) (*sql.DB, error) {
+	if databaseURL == "" {
+		return nil, errors.New("DATABASE_URL is required")
+	}
+	db, err := sql.Open("postgres", databaseURL)
+	if err != nil {
+		return nil, errors.New("invalid PostgreSQL connection configuration")
+	}
+	if err := db.PingContext(ctx); err != nil {
+		db.Close()
+		return nil, fmt.Errorf("connect to PostgreSQL: %w", err)
+	}
+	return db, nil
+}
+
+func LoadFromEnvironment(ctx context.Context) (map[string]Profile, error) {
+	db, err := Open(ctx, os.Getenv("DATABASE_URL"))
+	if err != nil {
+		return nil, err
+	}
+	defer db.Close()
+	profiles, err := Load(ctx, db)
+	if err == nil && len(profiles) == 0 {
+		return nil, errors.New("no PostgreSQL residents found (run resident-import first)")
+	}
+	return profiles, err
+}
+
+func Load(ctx context.Context, db *sql.DB) (map[string]Profile, error) {
+	rows, err := db.QueryContext(ctx, `
+		SELECT r.id, r.postal_code, a.address, r.wallet, r.age, r.sex, a.points
+		FROM residents r JOIN postal_areas a USING (postal_code)`)
+	if err != nil {
+		return nil, fmt.Errorf("read PostgreSQL residents (run resident-import first): %w", err)
+	}
+	defer rows.Close()
+
+	residents := make(map[string]Profile)
+	for rows.Next() {
+		var p Profile
+		var points []byte
+		if err := rows.Scan(&p.ID, &p.PostalCode, &p.Address, &p.Wallet, &p.Age, &p.Sex, &points); err != nil {
+			return nil, err
+		}
+		if err := json.Unmarshal(points, &p.Points); err != nil || len(p.Points) == 0 {
+			return nil, fmt.Errorf("invalid representative points for postal code %s", p.PostalCode)
+		}
+		for _, point := range p.Points {
+			if !point.valid() {
+				return nil, fmt.Errorf("invalid representative point for postal code %s", p.PostalCode)
+			}
+		}
+		residents[p.ID] = p
+	}
+	return residents, rows.Err()
+}
+
+const schema = `
+CREATE TABLE IF NOT EXISTS postal_areas (
+    postal_code text PRIMARY KEY CHECK (postal_code ~ '^[0-9]{7}$'),
+    address text NOT NULL CHECK (address <> ''),
+    points jsonb NOT NULL CHECK (jsonb_typeof(points) = 'array' AND jsonb_array_length(points) > 0)
+);
+CREATE TABLE IF NOT EXISTS residents (
+    id text PRIMARY KEY CHECK (id ~ '^[a-z0-9][a-z0-9-]*$'),
+    postal_code text NOT NULL REFERENCES postal_areas(postal_code),
+    wallet text NOT NULL CHECK (wallet <> ''),
+    age integer NOT NULL CHECK (age BETWEEN 0 AND 150),
+    sex text NOT NULL CHECK (sex IN ('female', 'male'))
+);`
+
+func Save(ctx context.Context, db *sql.DB, profiles []Profile, areas map[string]Area, ifEmpty bool) error {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, "SELECT pg_advisory_xact_lock(1699308418)"); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, schema); err != nil {
+		return err
+	}
+	if ifEmpty {
+		var populated bool
+		if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM residents)").Scan(&populated); err != nil {
+			return err
+		}
+		if populated {
+			return tx.Commit()
+		}
+	}
+	for code, area := range areas {
+		points, err := json.Marshal(area.Points)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO postal_areas (postal_code, address, points) VALUES ($1, $2, $3::jsonb)
+			ON CONFLICT (postal_code) DO UPDATE SET address = EXCLUDED.address, points = EXCLUDED.points`,
+			code, area.Address, string(points)); err != nil {
+			return fmt.Errorf("save postal area %s: %w", code, err)
+		}
+	}
+	for _, p := range profiles {
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO residents (id, postal_code, wallet, age, sex) VALUES ($1, $2, $3, $4, $5)
+			ON CONFLICT (id) DO UPDATE SET postal_code = EXCLUDED.postal_code, wallet = EXCLUDED.wallet,
+				age = EXCLUDED.age, sex = EXCLUDED.sex`, p.ID, p.PostalCode, p.Wallet, p.Age, p.Sex); err != nil {
+			return fmt.Errorf("save resident %s: %w", p.ID, err)
+		}
+	}
+	return tx.Commit()
+}

@@ -1,0 +1,4 @@
+[
+  {"id":"resident-a","postal_code":"3500844","address":"埼玉県・架空住宅A","wallet":"demo-resident-a","age":42,"sex":"female","points":[{"latitude":35.944014,"longitude":139.521265}]},
+  {"id":"resident-b","postal_code":"3500833","address":"埼玉県・架空住宅B","wallet":"demo-resident-b","age":45,"sex":"male","points":[{"latitude":35.944014,"longitude":139.522765}]}
+]

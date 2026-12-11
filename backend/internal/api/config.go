@@ -7,6 +7,7 @@ import (
 	"time"
 
 	addresscodec "github.com/Peersyst/xrpl-go/address-codec"
+	"github.com/kasa-kasa-kasa/ft_xrpl2026/backend/internal/residents"
 	"github.com/kasa-kasa-kasa/ft_xrpl2026/backend/internal/settlement"
 	"github.com/kasa-kasa-kasa/ft_xrpl2026/backend/internal/statefile"
 )
@@ -53,7 +54,7 @@ func LoadWalletConfig(path string) (WalletConfig, error) {
 }
 
 // NewConnected configures the demo with external settlement and Testnet wallets.
-func NewConnected(now func() time.Time, service settlement.Service, path, configPath string) (*API, error) {
+func NewConnected(now func() time.Time, service settlement.Service, path, configPath string, profiles map[string]residents.Profile) (*API, error) {
 	if path == "" {
 		return nil, fmt.Errorf("connected mode requires XRPL_API_STATE and XRPL_WALLET_CONFIG")
 	}
@@ -61,7 +62,7 @@ func NewConnected(now func() time.Time, service settlement.Service, path, config
 	if err != nil {
 		return nil, err
 	}
-	api, err := newAPI(now, service, path)
+	api, err := newAPI(now, service, path, profiles)
 	if err != nil {
 		return nil, err
 	}
@@ -73,8 +74,12 @@ func NewConnected(now func() time.Time, service settlement.Service, path, config
 		api.sources[id] = source
 	}
 	for id, person := range api.residents {
-		wallet := config.Residents[id]
-		person.Wallet = wallet
+		if wallet := config.Residents[id]; wallet != "" {
+			person.Wallet = wallet
+		}
+		if !addresscodec.IsValidClassicAddress(person.Wallet) {
+			return nil, fmt.Errorf("invalid Testnet recipient wallet for %s", id)
+		}
 		api.residents[id] = person
 	}
 	if err := api.configureMode("testnet"); err != nil {

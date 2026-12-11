@@ -51,10 +51,13 @@ type disaster struct {
 
 type assessment struct {
 	Address           string
-	Latitude          float64
-	Longitude         float64
+	PostalCode        string      `json:",omitempty"`
+	LocationPrecision string      `json:",omitempty"`
+	LocationUncertain bool        `json:",omitempty"`
+	Latitude          float64     `json:",omitempty"` // Legacy point-based assessments.
+	Longitude         float64     `json:",omitempty"` // Legacy point-based assessments.
 	EstimatedBounds   *inundation `json:",omitempty"` // Legacy rectangle-based assessments.
-	InundationFeature int         `json:",omitempty"` // One-based index in the source GeoJSON.
+	InundationFeature int         `json:",omitempty"` // First covered representative point's feature.
 	EventID           string
 	ObservedAt        time.Time
 	AssessedAt        time.Time
@@ -91,6 +94,28 @@ func (api *API) replayFlood(c echo.Context) error {
 	return c.JSON(http.StatusCreated, map[string]any{"disaster": bulletin, "project": p})
 }
 
+func assessResidence(person resident, area floodArea) assessment {
+	result := assessment{Address: person.Address, PostalCode: person.PostalCode, LocationPrecision: "postal_area"}
+	if len(person.Points) == 0 {
+		result.LocationUncertain = true
+		return result
+	}
+	first := person.Points[0]
+	feature := area.featureAt(position{first.Longitude, first.Latitude})
+	for _, point := range person.Points[1:] {
+		covered := area.featureAt(position{point.Longitude, point.Latitude}) != 0
+		if covered != (feature != 0) {
+			result.LocationUncertain = true
+			return result
+		}
+	}
+	if feature != 0 {
+		result.InundationFeature = feature
+		result.DamageLevel = emergencyMinimumDamage
+	}
+	return result
+}
+
 // startFloodSupport commits assessments, the project, and budget reservations together.
 // Callers hold api.mu and ensure this disaster has no emergency project.
 func (api *API) startFloodSupport(bulletin disaster, area floodArea, projectID, donationID string) (project, error) {
@@ -101,16 +126,11 @@ func (api *API) startFloodSupport(bulletin disaster, area floodArea, projectID, 
 	}
 	assessments := make(map[string]assessment)
 	for _, person := range api.residents {
-		level := 0
-		feature := area.featureAt(position{person.Longitude, person.Latitude})
-		if feature != 0 {
-			level = emergencyMinimumDamage
-		}
-		assessments[person.ID] = assessment{
-			Address: person.Address, Latitude: person.Latitude, Longitude: person.Longitude,
-			InundationFeature: feature, EventID: bulletin.EventID, ObservedAt: bulletin.ObservedAt,
-			AssessedAt: at, DamageLevel: level,
-		}
+		assessment := assessResidence(person, area)
+		assessment.EventID = bulletin.EventID
+		assessment.ObservedAt = bulletin.ObservedAt
+		assessment.AssessedAt = at
+		assessments[person.ID] = assessment
 	}
 	minimumDamageLevel := emergencyMinimumDamage
 	fund := donation{
