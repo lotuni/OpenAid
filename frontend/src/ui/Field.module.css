@@ -8,3 +8,4 @@
 .hint { font-size: var(--font-size-sm); color: var(--color-text-muted); }
 .error { font-size: var(--font-size-sm); color: var(--color-danger); font-weight: 600; }
 .error::before { content: "⚠ "; }
+.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

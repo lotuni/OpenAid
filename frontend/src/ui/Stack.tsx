@@ -6,11 +6,13 @@ type Props = {
   gap?: "normal" | "tight" | "loose";
   /** row のとき、両端に寄せる */
   justify?: "start" | "between" | "end";
+  /** フォーカス移動・スクロール用の id */
+  id?: string;
   children: ReactNode;
 };
 
 /** 子要素を縦(既定)または横に並べる。横並びは狭い画面で折り返す */
-export function Stack({ direction = "column", gap = "normal", justify = "start", children }: Props) {
+export function Stack({ direction = "column", gap = "normal", justify = "start", id, children }: Props) {
   const cls = [
     styles.stack,
     direction === "row" && styles.row,
@@ -19,5 +21,9 @@ export function Stack({ direction = "column", gap = "normal", justify = "start",
   ]
     .filter(Boolean)
     .join(" ");
-  return <div className={cls}>{children}</div>;
+  return (
+    <div id={id} className={cls}>
+      {children}
+    </div>
+  );
 }
