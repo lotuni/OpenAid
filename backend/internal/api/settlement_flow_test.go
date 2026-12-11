@@ -58,8 +58,8 @@ func TestAcceptThroughSettlementHTTP(t *testing.T) {
 	const id = "grant-claim"
 	connectGrant(t, a, mock, id, at.Add(time.Minute))
 	body := map[string]string{"grant_id": id}
-	request(t, a, http.MethodPost, "/accept", "resident-b", body, http.StatusNotFound)
-	request(t, a, http.MethodPost, "/accept", "resident-a", body, http.StatusAccepted)
+	request(t, a, http.MethodPost, "/api/accept", "resident-b", body, http.StatusNotFound)
+	request(t, a, http.MethodPost, "/api/accept", "resident-a", body, http.StatusAccepted)
 	request(t, a, http.MethodPost, "/accept", "resident-a", body, http.StatusConflict)
 	reconcileFlow(t, a)
 	reconcileFlow(t, a)

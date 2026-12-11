@@ -73,6 +73,11 @@ func (api *API) newAllocation(residentID, fundingWallet string, grant Grant) *al
 }
 
 func (api *API) Register(e *echo.Echo) {
+	api.registerRoutes(e.Group(""))
+	api.registerRoutes(e.Group("/api"))
+}
+
+func (api *API) registerRoutes(e *echo.Group) {
 	e.GET("/me/grants", api.listGrants)
 	e.POST("/accept", api.accept)
 	e.POST("/demo/flood/replay", api.replayFlood)

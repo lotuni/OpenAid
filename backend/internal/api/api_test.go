@@ -61,13 +61,13 @@ func TestFloodAllocationAndRestart(t *testing.T) {
 	if got := request(t, a, "GET", "/me/grants", "resident-a", nil, 200); strings.TrimSpace(string(got)) != `{"items":[]}` {
 		t.Fatalf("empty grant list = %s", got)
 	}
-	request(t, a, "POST", "/demo/flood/replay", municipalityID, nil, 201)
+	request(t, a, "POST", "/api/demo/flood/replay", municipalityID, nil, 201)
 	request(t, a, "POST", "/demo/flood/replay", municipalityID, nil, 200)
 	if len(a.data.Allocations) != 1 || len(a.data.Projects) != 1 {
 		t.Fatal("replay duplicated allocations or projects")
 	}
 	disasters := readJSON[struct{ Items []disaster }](t, request(t, a, "GET",
-		"/disasters?region=%E6%9D%B1%E4%BA%AC%E9%83%BD", "", nil, 200))
+		"/api/disasters?region=%E6%9D%B1%E4%BA%AC%E9%83%BD", "", nil, 200))
 	if len(disasters.Items) != 1 {
 		t.Fatal("registered disaster missing")
 	}

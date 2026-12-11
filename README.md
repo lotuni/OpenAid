@@ -4,6 +4,8 @@
 
 `backend` で `go run .` を実行すると、Echo API と照合処理がポート 8080 で起動します。標準設定では永続モックが XRPL の確定を再現します。状態は `demo-data/state.json` と `demo-data/state.json.settlement` に保存されます。
 
+Vite の開発プロキシは `/api` を付けたまま転送します。Echo では `/api/me/grants` のようなプロキシ経由のパスと、`/me/grants` のような直接呼び出し用のパスをどちらも使えます。
+
 `Authorization: Bearer demo-municipality` を付けて `POST /demo/flood/replay` を呼ぶと、デモの洪水を登録できます。被支援者は `Authorization: Bearer demo-resident-a` を付けて `GET /me/grants` を呼び、受取可能な `grant_id` を `POST /accept` に渡します。寄付元は `demo-municipality` または `demo-npo` を使って、自分に閲覧権限のある寄付の詳細とダッシュボードを開けます。
 
 ### XRPL Testnet
