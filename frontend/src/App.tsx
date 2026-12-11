@@ -1,11 +1,6 @@
-import { useState } from "react";
+import { RouterProvider } from "react-router";
+import { router } from "./app/router";
 
 export default function App() {
-  const [count, setCount] = useState(0);
-  return (
-    <main>
-      <h1>ft_xrpl2026</h1>
-      <button onClick={() => setCount((c) => c + 1)}>count is {count}</button>
-    </main>
-  );
+  return <RouterProvider router={router} />;
 }

@@ -1,0 +1,23 @@
+services:
+  frontend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    ports:
+      - "5173:5173"
+    environment:
+      # ファイル変更検知をbind mount上でも確実に動かす
+      CHOKIDAR_USEPOLLING: "true"
+      # Vite の /api プロキシ先 (vite.config.ts 参照)
+      VITE_API_PROXY_TARGET: "http://host.docker.internal:8080"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    volumes:
+      - .:/app
+      # コンテナ内の node_modules をホストで上書きしない
+      - node_modules:/app/node_modules
+    tty: true
+    stdin_open: true
+
+volumes:
+  node_modules:

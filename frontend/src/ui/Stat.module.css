@@ -1,0 +1,14 @@
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr)); gap: var(--space-3); }
+.stat {
+  display: flex; flex-direction: column; gap: var(--space-1);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  background: var(--color-surface);
+  min-width: 0;
+}
+.label { font-size: var(--font-size-sm); color: var(--color-text-muted); font-weight: 600; }
+.value { font-size: var(--font-size-lg); font-weight: 700; font-variant-numeric: tabular-nums; }
+.detail { font-size: var(--font-size-sm); color: var(--color-text-muted); }
+.emphasis { background: var(--color-primary-soft); border-color: transparent; }
+.emphasis .value { font-size: var(--font-size-xl); color: var(--color-primary); }
