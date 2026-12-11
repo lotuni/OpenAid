@@ -7,7 +7,9 @@ import { DonatePage } from "../pages/donor/DonatePage";
 import { DonationDetailPage } from "../pages/donor/DonationDetailPage";
 import { DonorProjectsPage } from "../pages/donor/DonorProjectsPage";
 import { ProjectDonationsPage } from "../pages/donor/ProjectDonationsPage";
-import { PlaceholderPage } from "../pages/PlaceholderPage";
+import { AcceptPage } from "../pages/resident/AcceptPage";
+import { GrantDetailPage } from "../pages/resident/GrantDetailPage";
+import { GrantsPage } from "../pages/resident/GrantsPage";
 import { SelectViewPage } from "../pages/SelectViewPage";
 import { AppShell } from "./AppShell";
 import { RequireView } from "./RequireView";
@@ -84,7 +86,23 @@ export const router = createBrowserRouter([
         path: "/me/grants",
         element: (
           <RequireView kind="resident">
-            <PlaceholderPage title="給付一覧(被支援者)" note="ステップ 7 で給付一覧と受取を作る(仮の画面)" />
+            <GrantsPage />
+          </RequireView>
+        ),
+      },
+      {
+        path: "/me/grants/:grantId",
+        element: (
+          <RequireView kind="resident">
+            <GrantDetailPage />
+          </RequireView>
+        ),
+      },
+      {
+        path: "/me/grants/:grantId/accept",
+        element: (
+          <RequireView kind="resident">
+            <AcceptPage />
           </RequireView>
         ),
       },
