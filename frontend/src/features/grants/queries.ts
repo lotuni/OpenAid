@@ -33,11 +33,16 @@ export function useMyGrants() {
   });
 }
 
-/** POST /accept(応答本文は読まない)。成功したら一覧を取り直す */
+/** POST /accept の結果を反映し、一覧を取り直す */
 export function useAccept() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (grantId: string) => api.accept({ grant_id: grantId }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: grantKeys.mine }),
+    onSuccess: (accepted) => {
+      qc.setQueryData<Grant[]>(grantKeys.mine, (grants) =>
+        grants?.map((grant) => (grant.grant_id === accepted.grant_id ? accepted : grant)),
+      );
+      return qc.invalidateQueries({ queryKey: grantKeys.mine });
+    },
   });
 }

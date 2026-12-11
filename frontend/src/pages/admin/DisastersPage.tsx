@@ -3,16 +3,16 @@ import { useNavigate } from "react-router";
 import type { Disaster } from "../../api/types";
 import { QueryBoundary } from "../../app/QueryBoundary";
 import { formatDateTime } from "../../features/common/model";
-import { REGIONS } from "../../features/disasters/model";
 import { useDisasters } from "../../features/disasters/queries";
 import { Button, Card, Field, Select, Table, type Column } from "../../ui";
-
-const REGION_OPTIONS = [{ value: "", label: "すべての地域" }, ...REGIONS.map((r) => ({ value: r, label: r }))];
 
 /** /admin/disasters: 災害一覧。地域で絞り込み、各災害からプロジェクト作成へ進める */
 export function DisastersPage() {
   const [region, setRegion] = useState("");
+  const allDisasters = useDisasters();
   const query = useDisasters(region || undefined);
+  const regions = [...new Set(allDisasters.data?.map((disaster) => disaster.region))].filter(Boolean).sort();
+  const regionOptions = [{ value: "", label: "すべての地域" }, ...regions.map((value) => ({ value, label: value }))];
   const navigate = useNavigate();
 
   const columns: Column<Disaster>[] = [
@@ -32,7 +32,7 @@ export function DisastersPage() {
   return (
     <Card title="災害一覧">
       <Field label="地域">
-        <Select value={region} options={REGION_OPTIONS} onChange={setRegion} name="region" />
+        <Select value={region} options={regionOptions} onChange={setRegion} name="region" />
       </Field>
       <QueryBoundary query={query} isEmpty={(d) => d.length === 0} emptyMessage="該当する災害はありません">
         {(disasters) => <Table columns={columns} rows={disasters} rowKey={(d) => d.id} />}

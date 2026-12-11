@@ -78,6 +78,8 @@ export type DonationDetail = CreateDonationRequest & {
   id: string;
   donated_number: number;
   used_budget: Money;
+  eligible_number: number;
+  planned_budget: Money;
 };
 
 

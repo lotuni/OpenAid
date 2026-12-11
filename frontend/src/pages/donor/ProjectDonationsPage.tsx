@@ -4,7 +4,9 @@ import type { DonationSummary } from "../../api/types";
 import { QueryBoundary } from "../../app/QueryBoundary";
 import { formatDateTime } from "../../features/common/model";
 import { useProject } from "../../features/disasters/useProject";
+import { canViewDonation } from "../../features/donations/model";
 import { useProjectDonations } from "../../features/donations/queries";
+import { useCurrentView } from "../../features/view/selection";
 import { Button, Card, Stack, Table, Text, type Column } from "../../ui";
 
 function periodLabel(d: DonationSummary, now: number): string {
@@ -22,6 +24,7 @@ export function ProjectDonationsPage() {
   const navigate = useNavigate();
   const { project, disasterNames } = useProject(projectId);
   const query = useProjectDonations(projectId);
+  const view = useCurrentView();
   // 受付前・受付中・受付終了の判定に使う時刻(最初の描画時に 1 回だけ取る)
   const [now] = useState(() => Date.now());
 
@@ -32,7 +35,11 @@ export function ProjectDonationsPage() {
     {
       header: "",
       render: (d) => (
-        <Button variant="secondary" onClick={() => navigate(`/donor/donations/${encodeURIComponent(d.id)}`)}>
+        <Button
+          variant="secondary"
+          disabled={!canViewDonation(view?.donorId, d.donor_id)}
+          onClick={() => navigate(`/donor/donations/${encodeURIComponent(d.id)}`)}
+        >
           詳細
         </Button>
       ),

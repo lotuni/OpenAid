@@ -33,9 +33,7 @@ export async function request<T>(method: Method, path: string, body?: unknown): 
   }
 
   if (!res.ok) throw await ApiError.fromResponse(res);
-  // モックの作成系 API など、応答本文が空なら undefined を返す
-  const text = await res.text();
-  return (text ? JSON.parse(text) : undefined) as T;
+  return (await res.json()) as T;
 }
 
 /** クエリ文字列を組み立てる。undefined / 空文字の値は省く */

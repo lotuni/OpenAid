@@ -21,7 +21,7 @@ const BUCKETS: { key: DashboardBucket; label: string }[] = [
  * - プロジェクト名は受付中のプロジェクト一覧から探す。見つからなければ「Not found」
  * - 寄付者名は GET /projects/{id}/donations から探す(寄付詳細には donor_name がない)
  * - 予算の使用額・残りは、取り直されるダッシュボードの値を使う
- * - 閲覧権限は扱わない
+ * - 閲覧権限は Go API が判定する
  */
 export function DonationDetailPage() {
   const { donationId } = useParams();
