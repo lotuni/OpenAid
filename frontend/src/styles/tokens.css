@@ -1,0 +1,38 @@
+/* デザイントークン。見た目の変更はここと ui/ の差し替えで完結させる */
+:root {
+  --color-bg: #f6f7f9;
+  --color-surface: #ffffff;
+  --color-text: #1b1f24;
+  --color-text-muted: #5b6570;
+  --color-border: #d6dbe1;
+  --color-primary: #1d4ed8;
+  --color-primary-text: #ffffff;
+  --color-danger: #b91c1c;
+
+  --color-status-claimable: #15803d;
+  --color-status-claimable-bg: #dcfce7;
+  --color-status-processing: #b45309;
+  --color-status-processing-bg: #fef3c7;
+  --color-status-received: #1d4ed8;
+  --color-status-received-bg: #dbeafe;
+  --color-status-expired: #6b7280;
+  --color-status-expired-bg: #e5e7eb;
+  --color-status-refund_pending: #7c3aed;
+  --color-status-refund_pending-bg: #ede9fe;
+  --color-status-refunded: #374151;
+  --color-status-refunded-bg: #f3f4f6;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+
+  --radius: 8px;
+  --font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
+  --font-size-sm: 0.875rem;
+  --font-size-md: 1rem;
+  --font-size-lg: 1.25rem;
+  --container-width: 960px;
+}

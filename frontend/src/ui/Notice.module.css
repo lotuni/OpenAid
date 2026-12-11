@@ -1,0 +1,3 @@
+.notice { margin: 0; padding: var(--space-3) var(--space-4); border-radius: var(--radius); }
+.success { color: var(--color-status-claimable); background: var(--color-status-claimable-bg); }
+.error { color: var(--color-danger); background: #fee2e2; }

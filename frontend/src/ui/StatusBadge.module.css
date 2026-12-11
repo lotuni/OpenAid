@@ -1,0 +1,12 @@
+.badge {
+  display: inline-block;
+  padding: var(--space-1) var(--space-3);
+  border-radius: 999px;
+  font-size: var(--font-size-sm);
+}
+.claimable { color: var(--color-status-claimable); background: var(--color-status-claimable-bg); }
+.processing { color: var(--color-status-processing); background: var(--color-status-processing-bg); }
+.received { color: var(--color-status-received); background: var(--color-status-received-bg); }
+.expired { color: var(--color-status-expired); background: var(--color-status-expired-bg); }
+.refund_pending { color: var(--color-status-refund_pending); background: var(--color-status-refund_pending-bg); }
+.refunded { color: var(--color-status-refunded); background: var(--color-status-refunded-bg); }
