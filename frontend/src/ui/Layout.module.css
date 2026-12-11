@@ -1,4 +1,8 @@
-.root { min-height: 100vh; display: grid; grid-template-columns: 240px minmax(0, 1fr); }
+.root {
+  min-height: 100vh; display: grid; grid-template-columns: 240px minmax(0, 1fr);
+  /* サイドバーの背景を、ページが長くても下まで伸ばす */
+  background: linear-gradient(to right, var(--color-sidebar) 240px, transparent 240px);
+}
 
 /* ---- サイドバー(広い画面) ---- */
 .sidebar {
@@ -52,13 +56,13 @@
 }
 
 @media (max-width: 860px) {
-  .root { grid-template-columns: minmax(0, 1fr); }
+  .root { grid-template-columns: minmax(0, 1fr); background: none; }
   .sidebar { display: none; }
   .topbar { display: flex; }
   .mobileMenu { display: flex; }
   .main { padding: var(--space-4) var(--space-3) var(--space-8); }
 }
-.mobileOnly { grid-template-columns: minmax(0, 1fr); }
+.mobileOnly { grid-template-columns: minmax(0, 1fr); background: none; }
 .mobileOnly .sidebar { display: none; }
 .mobileOnly .topbar { display: flex; }
 .mobileOnly .mobileMenu { display: flex; }

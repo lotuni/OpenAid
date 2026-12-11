@@ -7,5 +7,5 @@
 }
 .row:hover { background: var(--color-surface-muted); }
 .leading { display: inline-flex; }
-.title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--color-text-muted); font-size: var(--font-size-sm); }
+.title { min-width: 0; color: var(--color-text-muted); font-size: var(--font-size-sm); line-height: 1.4; }
 .trailing { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }

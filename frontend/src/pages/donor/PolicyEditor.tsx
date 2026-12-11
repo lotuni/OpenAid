@@ -107,16 +107,16 @@ export function PolicyEditor({ policies, errors, overlaps, onChange }: Props) {
             note: ov.length > 0 ? <Text variant="muted">⚠ {ov.map((o) => `条件${(o[0] === i ? o[1] : o[0]) + 1}`).join("・")}と重なる可能性があります</Text> : undefined,
             cells: [
               <Stack key="damage" direction="row" gap="tight">
-                <Field label={`条件${i + 1} 被害レベル 下限`} hideLabel error={e.damageFrom}>
+                <Field label={`条件${i + 1} 被害レベル 下限`} hideLabel compact error={e.damageFrom}>
                   <NumberInput value={p.damageFrom} min={DAMAGE_LEVEL_MIN} max={DAMAGE_LEVEL_MAX} onChange={(v) => update(p.uid, { damageFrom: v })} />
                 </Field>
                 <span aria-hidden="true">〜</span>
-                <Field label={`条件${i + 1} 被害レベル 上限`} hideLabel error={e.damageTo}>
+                <Field label={`条件${i + 1} 被害レベル 上限`} hideLabel compact error={e.damageTo}>
                   <NumberInput value={p.damageTo} min={DAMAGE_LEVEL_MIN} max={DAMAGE_LEVEL_MAX} onChange={(v) => update(p.uid, { damageTo: v })} />
                 </Field>
               </Stack>,
               <Stack key="age" gap="tight">
-                <Field label={`条件${i + 1} 年齢の指定`} hideLabel>
+                <Field label={`条件${i + 1} 年齢の指定`} hideLabel compact>
                   <Select
                     value={p.ageMode}
                     options={AGE_MODES}
@@ -125,19 +125,19 @@ export function PolicyEditor({ policies, errors, overlaps, onChange }: Props) {
                 </Field>
                 {p.ageMode === "range" && (
                   <Stack direction="row" gap="tight">
-                    <Field label={`条件${i + 1} 年齢 下限(空欄は制限なし)`} hideLabel error={e.ageFrom}>
+                    <Field label={`条件${i + 1} 年齢 下限(空欄は制限なし)`} hideLabel compact error={e.ageFrom}>
                       <NumberInput value={p.ageFrom} min={0} placeholder="下限" suffix="歳" onChange={(v) => update(p.uid, { ageFrom: v })} />
                     </Field>
-                    <Field label={`条件${i + 1} 年齢 上限(空欄は制限なし)`} hideLabel error={e.ageTo}>
+                    <Field label={`条件${i + 1} 年齢 上限(空欄は制限なし)`} hideLabel compact error={e.ageTo}>
                       <NumberInput value={p.ageTo} min={0} placeholder="上限" suffix="歳" onChange={(v) => update(p.uid, { ageTo: v })} />
                     </Field>
                   </Stack>
                 )}
               </Stack>,
-              <Field key="sex" label={`条件${i + 1} 性別`} hideLabel>
+              <Field key="sex" label={`条件${i + 1} 性別`} hideLabel compact>
                 <Select value={p.sex} options={SEX_OPTIONS} onChange={(v) => update(p.uid, { sex: v as Sex })} />
               </Field>,
-              <Field key="amount" label={`条件${i + 1} 1人あたりの給付額`} hideLabel error={e.grantAmount}>
+              <Field key="amount" label={`条件${i + 1} 1人あたりの給付額`} hideLabel compact error={e.grantAmount}>
                 <TextInput value={p.grantAmount} inputMode="decimal" suffix="RLUSD" placeholder="25.00" onChange={(v) => update(p.uid, { grantAmount: v })} />
               </Field>,
               <Stack key="ops" direction="row" gap="tight">
