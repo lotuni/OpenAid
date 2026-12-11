@@ -8,8 +8,10 @@ import type {
   DonationSummary,
   Grant,
   Money,
+  Policy,
   Project,
 } from "../types";
+import { DAMAGE_LEVEL_MAX, DAMAGE_LEVEL_MIN } from "../types";
 
 /**
  * MSW 用のインメモリ DB。DESIGN.md(origin/main)の API の振る舞いをまねる。
@@ -17,7 +19,7 @@ import type {
  * - 初期データは DESIGN.md の応答例(荒川水系洪水・緊急支援、自治体緊急支援プール、grant_001)をもとにし、
  *   期間は「今」を基準にずらしている(受付中として表示されるように)
  * - 寄付詳細の donated_number / used_budget とダッシュボードは、給付枠の状態から計算する
- * - DESIGN.md に定義がない部分(災害の ID、エラー時のステータスや本文、本人の判定など)は仮置き
+ * - エラーは作り込まない(画面では一律「エラー」として扱う)。本人の判定は後回し(被支援者 UI で決める)
  */
 
 /** 受取要求から送金確定(processing → received)までの模擬時間 */
@@ -26,7 +28,7 @@ const SETTLE_MS = 2_000;
 const REFUND_MS = 3_000;
 const HOUR_MS = 60 * 60 * 1000;
 
-/** 仮置き: エラー本文の形式は未確定(AGENTS.md §7)。ApiError が読める { message } で返す */
+/** エラーは形式を作り込まない(画面では一律「エラー」として扱う)。ApiError が読める { message } で返す */
 export class MockHttpError extends Error {
   readonly status: number;
   constructor(status: number, message: string) {
@@ -104,7 +106,7 @@ function initialState(now: number): State {
     project_id: project.id,
     donor_id: "municipal-pool",
     budget: "150.00",
-    policies: [{ grant: "25.00", damage_level_from: 2, damage_level_to: 5, age_from: 0, age_to: 120, sex: "" }],
+    policies: [{ grant_amount: "25.00", damage_level_from: 2, damage_level_to: 10, age_from: 0, age_to: 120, sex: "" }],
     opens_at: opens,
     closes_at: closes,
   };
@@ -119,8 +121,15 @@ function initialState(now: number): State {
     ...rest,
   });
   return {
-    // 仮置き: 災害の項目と ID は DESIGN.md に定義がない
-    disasters: [{ id: "disaster_arakawa_flood", name: "荒川水系洪水", region: "東京都" }],
+    disasters: [
+      {
+        id: "disaster_arakawa_flood",
+        event_id: "arakawa-demo-20261211-001",
+        name: "荒川水系洪水",
+        region: "東京都",
+        observed_at: "2026-12-11T09:00:00+09:00",
+      },
+    ],
     projects: [project],
     donations: [donation],
     // 画面を作りやすいよう、/me/grants の 4 状態とダッシュボードの 5 区分がすべて出るようにする
@@ -206,6 +215,19 @@ function toGrant(g: StoredGrant): Grant {
   };
 }
 
+/** policy の検証: grant_amount は必須、damage_level は 0〜10、sex は male / female / 空 */
+function isValidPolicy(p: Partial<Policy>): boolean {
+  const inRange = (n: unknown) => Number.isInteger(n) && (n as number) >= DAMAGE_LEVEL_MIN && (n as number) <= DAMAGE_LEVEL_MAX;
+  return (
+    typeof p.grant_amount === "string" &&
+    /^[0-9]+(\.[0-9]{1,2})?$/.test(p.grant_amount) &&
+    inRange(p.damage_level_from) &&
+    inRange(p.damage_level_to) &&
+    (p.damage_level_from as number) <= (p.damage_level_to as number) &&
+    (p.sex === "" || p.sex === "male" || p.sex === "female")
+  );
+}
+
 const isOpen = (p: { opens_at: string; closes_at: string }, now: number) =>
   Date.parse(p.opens_at) <= now && now < Date.parse(p.closes_at);
 
@@ -219,15 +241,13 @@ export const db = {
 
   /** GET /disasters/{id}/projects: 現在立ち上がっているプロジェクトだけ */
   listProjects(disasterId: string): Project[] {
-    // 仮置き: 存在しない災害の扱いは DESIGN.md に定義がない。404 とする
     if (!state.disasters.some((d) => d.id === disasterId)) throw new MockHttpError(404, "disaster not found");
     const now = Date.now();
     return state.projects.filter((p) => p.disaster_ids.includes(disasterId) && isOpen(p, now));
   },
 
-  /** POST /projects */
-  createProject(body: Partial<CreateProjectRequest>): Project {
-    // 仮置き: 入力チェックとエラー時の応答は DESIGN.md に定義がない。最低限だけ確認して 400
+  /** POST /projects。応答は使わない(作成後に詳細へ遷移しない) */
+  createProject(body: Partial<CreateProjectRequest>): void {
     if (!body.name || !body.disaster_ids?.length || !body.creator_id || !body.opens_at || !body.closes_at)
       throw new MockHttpError(400, "invalid project");
     if (body.disaster_ids.some((id) => !state.disasters.some((d) => d.id === id)))
@@ -241,14 +261,13 @@ export const db = {
       closes_at: body.closes_at,
     };
     state.projects.push(project);
-    return project;
   },
 
-  /** POST /donations */
-  createDonation(body: Partial<CreateDonationRequest>): DonationDetail {
-    // 仮置き: 入力チェックとエラー時の応答は DESIGN.md に定義がない
+  /** POST /donations。応答は使わない(作成後に詳細へ遷移しない) */
+  createDonation(body: Partial<CreateDonationRequest>): void {
     if (!body.project_id || !body.donor_id || !body.budget || !body.policies?.length || !body.opens_at || !body.closes_at)
       throw new MockHttpError(400, "invalid donation");
+    if (!body.policies.every(isValidPolicy)) throw new MockHttpError(400, "invalid policy");
     if (!state.projects.some((p) => p.id === body.project_id)) throw new MockHttpError(404, "project not found");
     // 対象者の割り当て(エスクロー作成)はモックでは行わない。作成直後は 0 件・0.00
     const donation: StoredDonation = {
@@ -261,7 +280,6 @@ export const db = {
       closes_at: body.closes_at,
     };
     state.donations.push(donation);
-    return toDetail(donation, Date.now());
   },
 
   /** GET /projects/{id}/donations: 受付前・受付中・受付終了を含む。opens_at の昇順、同じなら id の昇順 */
@@ -311,7 +329,7 @@ export const db = {
 
   /**
    * GET /me/grants。
-   * 仮置き: 認証方式が未確定(AGENTS.md §7)なので本人を区別せず、デモの被支援者 1 人分として全件返す。
+   * 後回し: 認証方式が未確定なので本人を区別せず、デモの被支援者 1 人分として全件返す。
    */
   listMyGrants(): Grant[] {
     const now = Date.now();
@@ -320,7 +338,6 @@ export const db = {
 
   /**
    * POST /accept。本人に割り当てられ、受取可能であることを確認して processing にする。
-   * 仮置き: 失敗時のステータスは DESIGN.md に定義がない。見つからなければ 404、受取可能でなければ 409
    */
   accept(grantId: unknown): void {
     if (typeof grantId !== "string" || !grantId) throw new MockHttpError(400, "grant_id is required");

@@ -1,4 +1,4 @@
-/** API エラーの正規化形。エラー形式はバックエンド未確定のため仮置き */
+/** API エラーの正規化形。エラーの形式は作り込まない方針(画面では一律「エラー」として扱う) */
 export class ApiError extends Error {
   readonly status: number;
   readonly code: string;

@@ -16,14 +16,13 @@ export type List<T> = { items: T[] };
 
 // ---- 災害・プロジェクト ----
 
-/**
- * GET /disasters の要素。
- * 仮置き: DESIGN.md に項目の定義がない。クエリパラメータ region があるので region は持つ前提。
- */
+/** GET /disasters の要素(項目は決定済み) */
 export type Disaster = {
   id: string;
+  event_id: string;
   name: string;
   region: string;
+  observed_at: DateTime;
 };
 
 /**
@@ -42,24 +41,29 @@ export type Project = {
 /** POST /projects の本文。creator_id はセッションから入れる(AGENTS.md §2.1) */
 export type CreateProjectRequest = Omit<Project, "id">;
 
-/** POST /projects の応答。仮置き: DESIGN.md に定義がない。最低限 id が返る前提(AGENTS.md §2.3) */
-export type CreateProjectResponse = Project;
 
 // ---- 寄付 ----
 
+/** 性別の条件。空文字は「性別の条件なし」 */
+export type Sex = "male" | "female" | "";
+
 /**
- * 給付条件。
- * 仮置き: DESIGN.md では `"grant?"` とだけ書かれている。名前は grant、省略可として扱う。
- * damage_level の段階・意味は未確定(AGENTS.md §7)。
+ * 給付条件(決定済み)。
+ * - grant_amount: 1 人あたりの給付額(RLUSD)。省略しない
+ * - damage_level_from / damage_level_to: 被害レベル 0〜10
+ * - sex: male / female。空なら性別の条件なし
  */
 export type Policy = {
-  grant?: Money;
+  grant_amount: Money;
   damage_level_from: number;
   damage_level_to: number;
   age_from: number;
   age_to: number;
-  sex: string;
+  sex: Sex;
 };
+
+export const DAMAGE_LEVEL_MIN = 0;
+export const DAMAGE_LEVEL_MAX = 10;
 
 /** POST /donations の本文。donor_id はセッションから入れる(AGENTS.md §2.1) */
 export type CreateDonationRequest = {
@@ -78,8 +82,6 @@ export type DonationDetail = CreateDonationRequest & {
   used_budget: Money;
 };
 
-/** POST /donations の応答。仮置き: DESIGN.md に定義がない。寄付詳細と同じ形が返る前提 */
-export type CreateDonationResponse = DonationDetail;
 
 /** GET /projects/{id}/donations の要素。受付前・受付中・受付終了を含む。予算と条件は GET /donations/{id} で取る */
 export type DonationSummary = {

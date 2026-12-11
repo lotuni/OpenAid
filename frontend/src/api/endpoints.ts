@@ -2,9 +2,7 @@ import { request, withQuery } from "./client";
 import type {
   AcceptRequest,
   CreateDonationRequest,
-  CreateDonationResponse,
   CreateProjectRequest,
-  CreateProjectResponse,
   Disaster,
   DonationDashboard,
   DonationDetail,
@@ -25,11 +23,11 @@ export const api = {
   /** GET /disasters/{disaster_id}/projects(現在立ち上がっているプロジェクト) */
   listProjects: (disasterId: string) =>
     request<List<Project>>("GET", `/disasters/${encodeURIComponent(disasterId)}/projects`),
-  /** POST /projects */
-  createProject: (body: CreateProjectRequest) => request<CreateProjectResponse>("POST", "/projects", body),
+  /** POST /projects。作成後に詳細へ遷移しないので応答は読まない */
+  createProject: (body: CreateProjectRequest) => request<void>("POST", "/projects", body),
 
-  /** POST /donations */
-  createDonation: (body: CreateDonationRequest) => request<CreateDonationResponse>("POST", "/donations", body),
+  /** POST /donations。作成後に詳細へ遷移しないので応答は読まない */
+  createDonation: (body: CreateDonationRequest) => request<void>("POST", "/donations", body),
   /** GET /projects/{project_id}/donations */
   listProjectDonations: (projectId: string) =>
     request<List<DonationSummary>>("GET", `/projects/${encodeURIComponent(projectId)}/donations`),

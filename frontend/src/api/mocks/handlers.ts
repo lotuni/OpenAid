@@ -42,14 +42,14 @@ export const handlers: RequestHandler[] = [
     "/api/disasters/:disasterId/projects",
     handle(({ params }) => items(db.listProjects(params.disasterId))),
   ),
-  // 仮置き: 作成系の成功ステータスは DESIGN.md に定義がない。201 とする
+  // 作成系は 201、本文なし(作成後に詳細へ遷移しないので id は返さない)
   http.post(
     "/api/projects",
-    handle(async ({ request }) => db.createProject(await readJson(request)), 201),
+    handle(async ({ request }) => { db.createProject(await readJson(request)); }, 201),
   ),
   http.post(
     "/api/donations",
-    handle(async ({ request }) => db.createDonation(await readJson(request)), 201),
+    handle(async ({ request }) => { db.createDonation(await readJson(request)); }, 201),
   ),
   http.get(
     "/api/projects/:projectId/donations",
