@@ -198,7 +198,7 @@ func (r xrplRPC) reconcile(ctx context.Context, a attempt, resubmit bool) (Resul
 			if !tx.SearchedAll {
 				return result, fmt.Errorf("incomplete validated history for %s", result.TxHash)
 			}
-			result.Status, result.FailureReason = Failed, "last_ledger_sequence_expired"
+			result.Status, result.FailureReason = Failed, ledgerWindowExpired
 		} else if resubmit {
 			return result, r.submit(ctx, a.Blob)
 		}

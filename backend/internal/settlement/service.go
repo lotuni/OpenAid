@@ -47,9 +47,19 @@ type Result struct {
 	FailureReason string // Set for a confirmed failure.
 }
 
+const ledgerWindowExpired = "last_ledger_sequence_expired"
+
+// CanRetryRefund reports whether validated ledger history proves the
+// cancellation expired without being applied.
+func (r Result) CanRetryRefund() bool {
+	return r.Status == Failed && r.FailureReason == ledgerWindowExpired
+}
+
 // Service treats (grant ID, operation) as an idempotency key. Repeating the
-// same request returns its recorded result. A different payload for an existing
-// grant ID is an error. Claim and Refund require a confirmed creation.
+// same request returns its recorded result, except that RefundEscrow can sign a
+// replacement after an expired cancellation is proven absent. A different
+// payload for an existing grant ID is an error. Claim and Refund require a
+// confirmed creation.
 // After a transport error, reconcile via Lookup before resubmitting.
 // Succeeded means the ledger confirmed success, not merely submission.
 type Service interface {

@@ -11,6 +11,7 @@ type transaction struct {
 	GrantID        string               `json:"grant_id"`
 	Operation      settlement.Operation `json:"operation"`
 	Status         settlement.Status    `json:"status"`
+	FailureReason  string               `json:"failure_reason,omitempty"`
 	TxHash         string               `json:"tx_hash"`
 	EscrowOwner    string               `json:"escrow_owner"`
 	EscrowSequence uint32               `json:"escrow_sequence"`
@@ -57,6 +58,7 @@ func (api *API) donationTransactions(c echo.Context) error {
 				return echo.NewHTTPError(http.StatusServiceUnavailable, "settlement evidence unavailable").SetInternal(err)
 			}
 			item.Status, item.TxHash = result.Status, result.TxHash
+			item.FailureReason = result.FailureReason
 			item.EscrowOwner, item.EscrowSequence = result.Escrow.Owner, result.Escrow.Sequence
 		}
 	}

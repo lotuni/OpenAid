@@ -101,3 +101,91 @@ func TestLookupReusesSignedTransactionAfterRestart(t *testing.T) {
 		t.Fatalf("expected conflicting grant to be rejected, got %v", err)
 	}
 }
+
+func TestRefundReplacementAfterProvenExpiry(t *testing.T) {
+	signer, err := wallet.New(crypto.ED25519())
+	if err != nil {
+		t.Fatal(err)
+	}
+	address := string(signer.GetAddress())
+	now := time.Now()
+	searchedAll := false
+	confirmed := false
+	submissions := 0
+	rpc := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct{ Method string }
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+			t.Error(err)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		var result fields
+		switch req.Method {
+		case "ledger":
+			result = fields{"validated": true, "ledger_index": 121, "ledger": fields{"close_time": uint32(now.Unix() - rippleEpoch)}}
+		case "account_info":
+			result = fields{"validated": true, "ledger_index": 121, "account_data": fields{"Sequence": 78}}
+		case "fee":
+			result = fields{"drops": fields{"open_ledger_fee": "12"}}
+		case "submit":
+			submissions++
+			http.Error(w, "lost response", http.StatusServiceUnavailable)
+			return
+		case "tx":
+			result = fields{"error": "txnNotFound", "searched_all": searchedAll}
+			if confirmed {
+				result = fields{"validated": true, "meta": fields{"TransactionResult": "tesSUCCESS"}}
+			}
+		default:
+			t.Errorf("unexpected method %s", req.Method)
+		}
+		_ = json.NewEncoder(w).Encode(fields{"result": result})
+	}))
+	defer rpc.Close()
+	path := filepath.Join(t.TempDir(), "journal.json")
+	open := func() *Adapter {
+		t.Helper()
+		a, err := NewAdapter(path, []string{signer.Seed})
+		if err != nil {
+			t.Fatal(err)
+		}
+		a.rpc = xrplRPC{url: rpc.URL, client: rpc.Client()}
+		return a
+	}
+	const id = "expired-refund"
+	ref := EscrowRef{Owner: address, Sequence: 77}
+	old := attempt{Result: Result{Escrow: ref, TxHash: "original", Status: Pending},
+		Signer: address, FirstLedger: 101, LastLedger: 120}
+	entry := grantRecord{Grant: Grant{ID: id, FundingWallet: address, ClaimDeadline: now.Add(-time.Minute)},
+		Operations: map[Operation]attempt{Create: {Result: Result{Escrow: ref, Status: Succeeded}}}}
+	a := open()
+	if err := a.save(entry, Refund, old); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := a.RefundEscrow(t.Context(), id); err == nil || got != old.Result || submissions != 0 {
+		t.Fatalf("incomplete history must block replacement: %+v, %v, %d submissions", got, err, submissions)
+	}
+	searchedAll = true
+	got, err := a.Lookup(t.Context(), id, Refund)
+	if err != nil || !got.CanRetryRefund() || submissions != 0 {
+		t.Fatalf("lookup must record proven expiry without replacing the transaction: %+v, %v", got, err)
+	}
+	replacement, err := open().RefundEscrow(t.Context(), id)
+	if err == nil || replacement.Status != Pending || replacement.TxHash == old.Result.TxHash || submissions != 1 {
+		t.Fatalf("expected a durable replacement with a lost submit response: %+v, %v", replacement, err)
+	}
+	confirmed = true
+	final, err := open().RefundEscrow(t.Context(), id)
+	if err != nil || final.Status != Succeeded || final.TxHash != replacement.TxHash || submissions != 1 {
+		t.Fatalf("restart must confirm the replacement without signing again: %+v, %v", final, err)
+	}
+	old.Result.Status, old.Result.FailureReason = Failed, "tecNO_TARGET"
+	a = open()
+	if err := a.save(entry, Refund, old); err != nil {
+		t.Fatal(err)
+	}
+	failed, err := a.RefundEscrow(t.Context(), id)
+	if err != nil || failed != old.Result || submissions != 1 {
+		t.Fatalf("a validated failure must remain available for investigation: %+v, %v", failed, err)
+	}
+}

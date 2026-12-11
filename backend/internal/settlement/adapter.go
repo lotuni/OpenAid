@@ -133,7 +133,7 @@ func (a *Adapter) closeEscrow(ctx context.Context, id string, op Operation) (Res
 	if !ok {
 		return Result{}, ErrNotFound
 	}
-	if _, ok := entry.Operations[op]; ok {
+	if prior, ok := entry.Operations[op]; ok && (op != Refund || !prior.Result.CanRetryRefund()) {
 		return a.lookup(ctx, id, op, true)
 	}
 	created := entry.Operations[Create].Result
