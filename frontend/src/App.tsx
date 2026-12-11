@@ -1,9 +1,6 @@
-import { Card, Layout } from "./ui";
+import { RouterProvider } from "react-router";
+import { router } from "./app/router";
 
 export default function App() {
-  return (
-    <Layout title="ft_xrpl2026">
-      <Card title="基盤セットアップ完了">画面はステップ3以降で実装します。</Card>
-    </Layout>
-  );
+  return <RouterProvider router={router} />;
 }
