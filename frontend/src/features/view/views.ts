@@ -47,7 +47,7 @@ export const VIEWS: ViewDef[] = [
     label: "被支援者",
     description: "割り当てられた給付を確認して受け取る",
     home: "/me/grants",
-    nav: [],
+    nav: [{ label: "支援金の一覧", path: "/me/grants" }],
   },
 ];
 

@@ -41,3 +41,7 @@ API の型・クライアント・モック(MSW)の説明、初期データ、�
 ## 寄付詳細
 
 寄付詳細と給付の状況の説明は [docs/donation-detail.md](./docs/donation-detail.md) を参照。
+
+## 被支援者の画面
+
+支援金の一覧・詳細・受け取りの説明は [docs/resident-grants.md](./docs/resident-grants.md) を参照。
