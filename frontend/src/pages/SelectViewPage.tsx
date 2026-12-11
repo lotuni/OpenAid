@@ -1,3 +1,4 @@
+import { SERVICE_NAME } from "../app/AppShell";
 import { useSwitchView } from "../app/useSwitchView";
 import { VIEWS } from "../features/view/views";
 import { Button, Card, Layout, Stack, Text } from "../ui";
@@ -6,7 +7,7 @@ import { Button, Card, Layout, Stack, Text } from "../ui";
 export function SelectViewPage() {
   const { open } = useSwitchView();
   return (
-    <Layout title="ft_xrpl2026">
+    <Layout title={SERVICE_NAME}>
       <Text>使う画面を選んでください。</Text>
       {VIEWS.map((v) => (
         <Card key={v.kind} title={v.label}>

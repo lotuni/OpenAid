@@ -12,6 +12,7 @@ import type {
   Project,
 } from "../types";
 import { DAMAGE_LEVEL_MAX, DAMAGE_LEVEL_MIN } from "../types";
+import { canViewDonation } from "../../features/donations/model";
 
 /**
  * MSW 用のインメモリ DB。DESIGN.md(origin/main)の API の振る舞いをまねる。
@@ -19,7 +20,7 @@ import { DAMAGE_LEVEL_MAX, DAMAGE_LEVEL_MIN } from "../types";
  * - 初期データは DESIGN.md の応答例(荒川水系洪水・緊急支援、自治体緊急支援プール、grant_001)をもとにし、
  *   期間は「今」を基準にずらしている(受付中として表示されるように)
  * - 寄付詳細の donated_number / used_budget とダッシュボードは、給付枠の状態から計算する
- * - エラーは作り込まない(画面では一律「エラー」として扱う)。本人の判定は後回し(被支援者 UI で決める)
+ * - デモ住民Aに初期給付枠を割り当てる
  */
 
 /** 受取要求から送金確定(processing → received)までの模擬時間 */
@@ -81,7 +82,7 @@ type StoredGrant = {
   refund?: "pending" | "hold" | "done";
 };
 
-type StoredDonation = Omit<DonationDetail, "donated_number" | "used_budget">;
+type StoredDonation = CreateDonationRequest & Pick<DonationDetail, "id">;
 
 type State = {
   disasters: Disaster[];
@@ -97,7 +98,7 @@ function initialState(now: number): State {
     id: "project_arakawa_emergency",
     disaster_ids: ["disaster_arakawa_flood"],
     name: "荒川水系洪水・緊急支援",
-    creator_id: "municipality",
+    creator_id: "municipal-pool",
     opens_at: opens,
     closes_at: closes,
   };
@@ -106,7 +107,7 @@ function initialState(now: number): State {
     project_id: project.id,
     donor_id: "municipal-pool",
     budget: "150.00",
-    policies: [{ grant_amount: "25.00", damage_level_from: 2, damage_level_to: 10, sex: "" }],
+    policies: [{ grant_amount: "25.00", damage_level_from: 2 }],
     opens_at: opens,
     closes_at: closes,
   };
@@ -189,15 +190,21 @@ function usedCents(grants: StoredGrant[]): number {
   return grants.filter((g) => bucketOf(g) !== "refunded").reduce((s, g) => s + toCents(g.amount), 0);
 }
 
-function findDonation(id: string): StoredDonation {
+function findDonation(id: string, owner: string): StoredDonation {
   const d = state.donations.find((x) => x.id === id);
-  if (!d) throw new MockHttpError(404, "donation not found");
+  if (!d || !canViewDonation(owner, d.donor_id)) throw new MockHttpError(404, "donation not found");
   return d;
 }
 
 function toDetail(d: StoredDonation, now: number): DonationDetail {
   const grants = grantsOf(d.id, now);
-  return { ...d, donated_number: grants.length, used_budget: fromCents(usedCents(grants)) };
+  return {
+    ...d,
+    donated_number: grants.length,
+    used_budget: fromCents(usedCents(grants)),
+    eligible_number: grants.length,
+    planned_budget: fromCents(grants.reduce((sum, grant) => sum + toCents(grant.amount), 0)),
+  };
 }
 
 function toGrant(g: StoredGrant): Grant {
@@ -218,16 +225,18 @@ function toGrant(g: StoredGrant): Grant {
 /** policy の検証: grant_amount は必須、damage_level は 0〜10、年齢は省略可(0 以上、from <= to)、sex は male / female / 空 */
 function isValidPolicy(p: Partial<Policy>): boolean {
   const inRange = (n: unknown) => Number.isInteger(n) && (n as number) >= DAMAGE_LEVEL_MIN && (n as number) <= DAMAGE_LEVEL_MAX;
+  const from = p.damage_level_from ?? DAMAGE_LEVEL_MIN;
+  const to = p.damage_level_to ?? DAMAGE_LEVEL_MAX;
   return (
     typeof p.grant_amount === "string" &&
     /^[0-9]+(\.[0-9]{1,2})?$/.test(p.grant_amount) &&
-    inRange(p.damage_level_from) &&
-    inRange(p.damage_level_to) &&
-    (p.damage_level_from as number) <= (p.damage_level_to as number) &&
+    inRange(from) &&
+    inRange(to) &&
+    from <= to &&
     (p.age_from === undefined || (Number.isInteger(p.age_from) && p.age_from >= 0)) &&
     (p.age_to === undefined || (Number.isInteger(p.age_to) && p.age_to >= 0)) &&
     (p.age_from === undefined || p.age_to === undefined || p.age_from <= p.age_to) &&
-    (p.sex === "" || p.sex === "male" || p.sex === "female")
+    (p.sex === undefined || p.sex === "" || p.sex === "male" || p.sex === "female")
   );
 }
 
@@ -249,9 +258,9 @@ export const db = {
     return state.projects.filter((p) => p.disaster_ids.includes(disasterId) && isOpen(p, now));
   },
 
-  /** POST /projects。応答は使わない(作成後に詳細へ遷移しない) */
-  createProject(body: Partial<CreateProjectRequest>): void {
-    if (!body.name || !body.disaster_ids?.length || !body.creator_id || !body.opens_at || !body.closes_at)
+  /** POST /projects */
+  createProject(body: Partial<CreateProjectRequest>): Project {
+    if (!body.name || !body.disaster_ids?.length || body.creator_id !== "municipality" || !body.opens_at || !body.closes_at)
       throw new MockHttpError(400, "invalid project");
     if (body.disaster_ids.some((id) => !state.disasters.some((d) => d.id === id)))
       throw new MockHttpError(400, "unknown disaster_id");
@@ -264,10 +273,11 @@ export const db = {
       closes_at: body.closes_at,
     };
     state.projects.push(project);
+    return project;
   },
 
-  /** POST /donations。応答は使わない(作成後に詳細へ遷移しない) */
-  createDonation(body: Partial<CreateDonationRequest>): void {
+  /** POST /donations */
+  createDonation(body: Partial<CreateDonationRequest>): DonationDetail {
     if (!body.project_id || !body.donor_id || !body.budget || !body.policies?.length || !body.opens_at || !body.closes_at)
       throw new MockHttpError(400, "invalid donation");
     if (!body.policies.every(isValidPolicy)) throw new MockHttpError(400, "invalid policy");
@@ -283,6 +293,7 @@ export const db = {
       closes_at: body.closes_at,
     };
     state.donations.push(donation);
+    return toDetail(donation, Date.now());
   },
 
   /** GET /projects/{id}/donations: 受付前・受付中・受付終了を含む。opens_at の昇順、同じなら id の昇順 */
@@ -302,16 +313,13 @@ export const db = {
   },
 
   /** GET /donations/{id} */
-  getDonation(id: string): DonationDetail {
-    return toDetail(findDonation(id), Date.now());
+  getDonation(id: string, owner: string): DonationDetail {
+    return toDetail(findDonation(id, owner), Date.now());
   },
 
-  /**
-   * GET /donations/{id}/dashboard: 指定した寄付だけを集計する。5 区分すべてを返す。
-   * 支援者側の UI では閲覧権限を扱わない方針なので、権限は確認しない
-   */
-  getDashboard(id: string): DonationDashboard {
-    const d = findDonation(id);
+  /** GET /donations/{id}/dashboard: 指定した寄付について5区分すべてを返す */
+  getDashboard(id: string, owner: string): DonationDashboard {
+    const d = findDonation(id, owner);
     const now = Date.now();
     const grants = grantsOf(d.id, now);
     const totals = {} as DonationDashboard["totals"];
@@ -330,11 +338,9 @@ export const db = {
     };
   },
 
-  /**
-   * GET /me/grants。
-   * 後回し: 認証方式が未確定なので本人を区別せず、デモの被支援者 1 人分として全件返す。
-   */
-  listMyGrants(): Grant[] {
+  /** GET /me/grants */
+  listMyGrants(residentId: string): Grant[] {
+    if (residentId !== "resident-a") return [];
     const now = Date.now();
     return state.grants.map((g) => toGrant(advance(g, now)));
   },
@@ -342,13 +348,14 @@ export const db = {
   /**
    * POST /accept。本人に割り当てられ、受取可能であることを確認して processing にする。
    */
-  accept(grantId: unknown): void {
+  accept(residentId: string, grantId: unknown): Grant {
     if (typeof grantId !== "string" || !grantId) throw new MockHttpError(400, "grant_id is required");
     const g = state.grants.find((x) => x.grant_id === grantId);
-    if (!g) throw new MockHttpError(404, "grant not found");
+    if (!g || residentId !== "resident-a") throw new MockHttpError(404, "grant not found");
     const now = Date.now();
     if (advance(g, now).status !== "claimable") throw new MockHttpError(409, "grant is not claimable");
     g.status = "processing";
     g.accepted_at = now;
+    return toGrant(g);
   },
 };

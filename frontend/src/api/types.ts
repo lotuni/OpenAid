@@ -1,7 +1,6 @@
 /**
  * API の型定義(AGENTS.md ステップ 2)。
- * 正: origin/main の DESIGN.md(2026-12-11 時点、PR #26 マージ後)。
- * DESIGN.md に定義がない部分は「仮置き」とコメントし、確定したら合わせる。
+ * Go API が返す JSON のうち、画面で利用する項目。
  *
  * 共通:
  * - 金額は RLUSD 建ての十進文字列(例 "25.00")。Number で演算しない
@@ -25,10 +24,7 @@ export type Disaster = {
   observed_at: DateTime;
 };
 
-/**
- * GET /disasters/{id}/projects の要素(「現在立ち上がっているプロジェクト」)。
- * DESIGN.md には POST /projects の項目しかないため、それに id を足した形を仮置きする。
- */
+/** GET /disasters/{id}/projects の要素(受付中のプロジェクト) */
 export type Project = {
   id: string;
   disaster_ids: string[];
@@ -50,18 +46,18 @@ export type Sex = "male" | "female" | "";
 /**
  * 給付条件(決定済み)。
  * - grant_amount: 1 人あたりの給付額(RLUSD)。省略しない
- * - damage_level_from / damage_level_to: 被害レベル 0〜10
+ * - damage_level_from / damage_level_to: 被害レベル 0〜10。省略した側は条件なし
  * - age_from / age_to: 省略可。省略した側は条件なし
  * - sex: male / female。空なら性別の条件なし
  * - 1 つの寄付に複数の policy を付けられる。重なったときの扱いはバックエンドが決める
  */
 export type Policy = {
   grant_amount: Money;
-  damage_level_from: number;
-  damage_level_to: number;
+  damage_level_from?: number;
+  damage_level_to?: number;
   age_from?: number;
   age_to?: number;
-  sex: Sex;
+  sex?: Sex;
 };
 
 export const DAMAGE_LEVEL_MIN = 0;
@@ -82,6 +78,8 @@ export type DonationDetail = CreateDonationRequest & {
   id: string;
   donated_number: number;
   used_budget: Money;
+  eligible_number: number;
+  planned_budget: Money;
 };
 
 
@@ -149,5 +147,5 @@ export type Grant = {
   status: GrantStatus;
 };
 
-/** POST /accept の本文。応答は仮置き: DESIGN.md に定義がないので本文を読まない */
+/** POST /accept の本文 */
 export type AcceptRequest = { grant_id: string };

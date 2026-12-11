@@ -24,20 +24,30 @@ export function sortGrants(grants: Grant[], now: number): Grant[] {
   });
 }
 
-/** GET /me/grants。処理中の給付があるあいだは 3 秒ごとに取り直し、なくなったら止める */
+/** 状態の確定を待つ枠があるか(処理中、または期限を過ぎたのに API がまだ claimable の枠) */
+export function needsPolling(grants: Grant[] | undefined, now: number): boolean {
+  return !!grants?.some((g) => g.status === "processing" || (g.status === "claimable" && now >= Date.parse(g.claim_deadline_at)));
+}
+
+/** GET /me/grants。処理中(または期限超過で状態確認中)の枠があるあいだは 3 秒ごとに取り直し、なくなったら止める */
 export function useMyGrants() {
   return useQuery({
     queryKey: grantKeys.mine,
     queryFn: () => api.listMyGrants().then((r) => r.items),
-    refetchInterval: (q) => (hasProcessing(q.state.data) ? 3_000 : false),
+    refetchInterval: (q) => (needsPolling(q.state.data, Date.now()) ? 3_000 : false),
   });
 }
 
-/** POST /accept(応答本文は読まない)。成功したら一覧を取り直す */
+/** POST /accept の結果を反映し、一覧を取り直す */
 export function useAccept() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (grantId: string) => api.accept({ grant_id: grantId }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: grantKeys.mine }),
+    onSuccess: (accepted) => {
+      qc.setQueryData<Grant[]>(grantKeys.mine, (grants) =>
+        grants?.map((grant) => (grant.grant_id === accepted.grant_id ? accepted : grant)),
+      );
+      return qc.invalidateQueries({ queryKey: grantKeys.mine });
+    },
   });
 }

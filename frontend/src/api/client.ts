@@ -4,7 +4,7 @@ import { ApiError } from "./ApiError";
  * 型付き fetch ラッパー。API 呼び出しは必ずここを通す(AGENTS.md §3 ルール 5)。
  * - パスは DESIGN.md のもの(例 /disasters)を渡す。ここで `/api` を前に付ける
  *   (開発時は vite のプロキシが /api を localhost:8080 へ転送する。AGENTS.md §6)
- * - 認証ヘッダの形式は未確定(AGENTS.md §7)。ステップ 3 の模擬ログインで setAuthHeaderProvider を設定する
+ * - 選択中のデモユーザーの認証ヘッダをリクエストごとに取得する
  */
 const BASE = "/api";
 
@@ -33,9 +33,7 @@ export async function request<T>(method: Method, path: string, body?: unknown): 
   }
 
   if (!res.ok) throw await ApiError.fromResponse(res);
-  // 応答本文がない・形式が未定義の API(POST /accept など)もあるので、空なら undefined を返す
-  const text = await res.text();
-  return (text ? JSON.parse(text) : undefined) as T;
+  return (await res.json()) as T;
 }
 
 /** クエリ文字列を組み立てる。undefined / 空文字の値は省く */

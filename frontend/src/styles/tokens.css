@@ -1,38 +1,77 @@
-/* デザイントークン。見た目の変更はここと ui/ の差し替えで完結させる */
+/* デザイントークン。見た目の変更はここと ui/ の差し替えで完結させる。
+ * 公共サービスらしい白/青を基調にする(メイン: 濃紺、サブ: 青緑、寄付: 橙)。 */
 :root {
-  --color-bg: #f6f7f9;
+  /* 基本色 */
+  --color-bg: #f7f9fc;
   --color-surface: #ffffff;
+  --color-surface-muted: #eef2f7;
   --color-text: #1b1f24;
-  --color-text-muted: #5b6570;
-  --color-border: #d6dbe1;
-  --color-primary: #1d4ed8;
+  --color-text-muted: #4f5b67;
+  --color-border: #d3dae3;
+  --color-border-strong: #9aa7b5;
+
+  --color-primary: #1e3a5f; /* メイン(濃紺) */
+  --color-primary-hover: #16304f;
+  --color-primary-soft: #e3ebf5;
   --color-primary-text: #ffffff;
-  --color-danger: #b91c1c;
+  --color-secondary: #2a9d8f; /* サブ(青緑) */
+  --color-secondary-soft: #e0f3f0;
+  --color-accent: #f4a261; /* 寄付ボタン(橙)。白文字はコントラスト不足なので濃い文字を載せる */
+  --color-accent-hover: #ee8f43;
+  --color-accent-text: #1b1f24;
+  --color-success: #2e7d32; /* 送金確定 */
+  --color-success-soft: #e6f4e7;
+  --color-warning: #8a5a00;
+  --color-warning-soft: #fff4d6;
+  --color-danger: #b42318;
+  --color-danger-soft: #fdecea;
+  --color-focus: #2563eb;
 
-  --color-status-claimable: #15803d;
-  --color-status-claimable-bg: #dcfce7;
-  --color-status-processing: #b45309;
-  --color-status-processing-bg: #fef3c7;
-  --color-status-received: #1d4ed8;
-  --color-status-received-bg: #dbeafe;
-  --color-status-expired: #6b7280;
-  --color-status-expired-bg: #e5e7eb;
-  --color-status-refund_pending: #7c3aed;
-  --color-status-refund_pending-bg: #ede9fe;
-  --color-status-refunded: #374151;
-  --color-status-refunded-bg: #f3f4f6;
+  /* サイドバー(濃紺) */
+  --color-sidebar: #13263f;
+  --color-sidebar-text: #d6e0ee;
+  --color-sidebar-active: #2a9d8f;
+  --color-demo: #2a9d8f;
 
+  /* 給付・集計の状態 */
+  --color-status-claimable: #1e3a5f;
+  --color-status-claimable-bg: #e3ebf5;
+  --color-status-processing: #8a5a00;
+  --color-status-processing-bg: #fff4d6;
+  --color-status-received: #2e7d32;
+  --color-status-received-bg: #e6f4e7;
+  --color-status-expired: #4f5b67;
+  --color-status-expired-bg: #eceff3;
+  --color-status-refund_pending: #6d28d9;
+  --color-status-refund_pending-bg: #efe9fd;
+  --color-status-refunded: #37474f;
+  --color-status-refunded-bg: #e7ecef;
+
+  /* 地図・件数の段階(受付中プロジェクト数) */
+  --color-scale-0: #eceff3;
+  --color-scale-1: #c9dcf0;
+  --color-scale-2: #7fa7d3;
+  --color-scale-3: #1e3a5f;
+
+  /* 余白 */
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
   --space-4: 16px;
+  --space-5: 20px;
   --space-6: 24px;
   --space-8: 32px;
 
   --radius: 8px;
-  --font-family: system-ui, -apple-system, "Hiragino Sans", "Noto Sans JP", sans-serif;
+  --radius-lg: 12px;
+  --shadow: 0 1px 2px rgba(16, 24, 40, 0.06), 0 1px 3px rgba(16, 24, 40, 0.08);
+
+  --font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Yu Gothic UI", "Yu Gothic", Meiryo, "Noto Sans JP", "Noto Sans CJK JP", system-ui, sans-serif;
   --font-size-sm: 0.875rem;
   --font-size-md: 1rem;
   --font-size-lg: 1.25rem;
-  --container-width: 960px;
+  --font-size-xl: 1.5rem;
+  --font-size-2xl: 2rem;
+  --control-height: 44px;
+  --container-width: 1080px;
 }

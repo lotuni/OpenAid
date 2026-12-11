@@ -1,3 +1,5 @@
 .text { margin: 0; }
 .muted { color: var(--color-text-muted); font-size: var(--font-size-sm); }
 .strong { font-weight: 600; }
+.amount { font-size: var(--font-size-2xl); font-weight: 700; color: var(--color-primary); line-height: 1.2; font-variant-numeric: tabular-nums; }
+.heading { font-size: var(--font-size-md); font-weight: 700; color: var(--color-primary); }

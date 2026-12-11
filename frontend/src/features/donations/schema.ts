@@ -1,8 +1,8 @@
 import { z } from "zod";
 import type { CreateDonationRequest, Policy, Project } from "../../api/types";
 import { DAMAGE_LEVEL_MAX, DAMAGE_LEVEL_MIN } from "../../api/types";
-import { isLocalDateTime, localInputToRfc3339 } from "../common/model";
-import { isValidRlusd, type PolicyFormValue } from "./model";
+import { ceilToLocalInput, floorToLocalInput, isLocalDateTime, localInputToMs, localInputToRfc3339 } from "../common/model";
+import { emptyPolicy, isValidRlusd, type PolicyFormValue } from "./model";
 
 /** 寄付作成フォームの値(入力途中。日時は日時入力の値 "YYYY-MM-DDTHH:mm"、日本時間) */
 export type DonationFormValue = {
@@ -95,4 +95,40 @@ export function toCreateDonationRequest(v: DonationFormValue, projectId: string,
     opens_at: localInputToRfc3339(v.opensAt),
     closes_at: localInputToRfc3339(v.closesAt),
   };
+}
+
+// ---- 画面での編集用(UI 用の一時 ID。API には送らない) ----
+
+/** 編集中の条件。uid は削除・複製しても入力やエラーが隣に移らないための一時 ID。ageMode は「年齢を指定するか」 */
+export type EditablePolicy = PolicyFormValue & { uid: string; ageMode: "none" | "range" };
+
+let seq = 0;
+export function newPolicyUid(): string {
+  seq += 1;
+  return `policy-${seq}`;
+}
+
+export function newEditablePolicy(): EditablePolicy {
+  return { ...emptyPolicy(), uid: newPolicyUid(), ageMode: "none" };
+}
+
+/** 複製(値を独立してコピーし、新しい uid を付ける) */
+export function duplicatePolicy(p: EditablePolicy): EditablePolicy {
+  return { ...p, uid: newPolicyUid() };
+}
+
+/** 初期値から変わっているか(削除前の確認・元に戻すの判断用) */
+export function isPolicyTouched(p: PolicyFormValue): boolean {
+  const e = emptyPolicy();
+  return (Object.keys(e) as (keyof PolicyFormValue)[]).some((k) => p[k] !== e[k]);
+}
+
+/**
+ * 受付期間の初期値(FRONTEND_SPEC §8.1)。開始 = max(今, プロジェクト開始) を分で切り上げ、終了 = プロジェクト終了を分で切り下げ。
+ * 有効な期間(終了 > 開始)にならなければ空にする。
+ */
+export function initialDonationPeriod(project: Pick<Project, "opens_at" | "closes_at">, now: number): { opensAt: string; closesAt: string } {
+  const opensAt = ceilToLocalInput(Math.max(now, Date.parse(project.opens_at)));
+  const closesAt = floorToLocalInput(Date.parse(project.closes_at));
+  return localInputToMs(closesAt) > localInputToMs(opensAt) ? { opensAt, closesAt } : { opensAt: "", closesAt: "" };
 }
