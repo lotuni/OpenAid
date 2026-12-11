@@ -78,6 +78,8 @@ VITE_USE_MOCK=true npm run dev
 | policy の金額 | `grant_amount`。単位は RLUSD、省略しない |
 | policy の `sex` | `male` / `female`。空(`""`)なら性別の条件なしで給付 |
 | `damage_level` | 0〜10(`damage_level_from` ≤ `damage_level_to`) |
+| policy の年齢 | `age_from` / `age_to` は省略可。省略した側は条件なし |
+| policy の数 | 1 つの寄付に複数付けられる。重なったときの扱いはバックエンドが決める |
 | `POST /projects`・`POST /donations` の応答 | 作成後に詳細画面へ自動で遷移しないので、`id` は不要。クライアントは応答を読まない(モックは本文なしの `201`) |
 | エラー | 形式は作り込まない。画面では種類を区別せず一律「エラー」として扱う(モックは `{ "message" }` を返すが、画面は使わない前提) |
 | 閲覧権限 | 支援者側の UI では扱わない |

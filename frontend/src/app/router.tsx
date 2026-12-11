@@ -3,6 +3,9 @@ import { useCurrentView } from "../features/view/selection";
 import { DisastersPage } from "../pages/admin/DisastersPage";
 import { ProjectNewPage } from "../pages/admin/ProjectNewPage";
 import { ProjectsPage } from "../pages/admin/ProjectsPage";
+import { DonatePage } from "../pages/donor/DonatePage";
+import { DonorProjectsPage } from "../pages/donor/DonorProjectsPage";
+import { ProjectDonationsPage } from "../pages/donor/ProjectDonationsPage";
 import { PlaceholderPage } from "../pages/PlaceholderPage";
 import { SelectViewPage } from "../pages/SelectViewPage";
 import { AppShell } from "./AppShell";
@@ -48,7 +51,23 @@ export const router = createBrowserRouter([
         path: "/donor/projects",
         element: (
           <RequireView kind="donor">
-            <PlaceholderPage title="寄付募集一覧(ドナー)" note="ステップ 5 で寄付募集一覧と寄付作成を作る(仮の画面)" />
+            <DonorProjectsPage />
+          </RequireView>
+        ),
+      },
+      {
+        path: "/donor/projects/:projectId/donations",
+        element: (
+          <RequireView kind="donor">
+            <ProjectDonationsPage />
+          </RequireView>
+        ),
+      },
+      {
+        path: "/donor/projects/:projectId/donate",
+        element: (
+          <RequireView kind="donor">
+            <DonatePage />
           </RequireView>
         ),
       },

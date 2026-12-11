@@ -20,6 +20,14 @@ export function ProjectsPage() {
     { header: "対象の災害", render: (p) => p.disaster_ids.map(disasterName).join("、") },
     { header: "受付開始", render: (p) => formatDateTime(p.opens_at) },
     { header: "受付終了", render: (p) => formatDateTime(p.closes_at) },
+    {
+      header: "",
+      render: (p) => (
+        <Button variant="secondary" onClick={() => navigate(`/donor/projects/${encodeURIComponent(p.id)}/donations`)}>
+          寄付の一覧
+        </Button>
+      ),
+    },
   ];
 
   return (

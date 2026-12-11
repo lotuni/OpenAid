@@ -106,7 +106,7 @@ function initialState(now: number): State {
     project_id: project.id,
     donor_id: "municipal-pool",
     budget: "150.00",
-    policies: [{ grant_amount: "25.00", damage_level_from: 2, damage_level_to: 10, age_from: 0, age_to: 120, sex: "" }],
+    policies: [{ grant_amount: "25.00", damage_level_from: 2, damage_level_to: 10, sex: "" }],
     opens_at: opens,
     closes_at: closes,
   };
@@ -215,7 +215,7 @@ function toGrant(g: StoredGrant): Grant {
   };
 }
 
-/** policy の検証: grant_amount は必須、damage_level は 0〜10、sex は male / female / 空 */
+/** policy の検証: grant_amount は必須、damage_level は 0〜10、年齢は省略可(0 以上、from <= to)、sex は male / female / 空 */
 function isValidPolicy(p: Partial<Policy>): boolean {
   const inRange = (n: unknown) => Number.isInteger(n) && (n as number) >= DAMAGE_LEVEL_MIN && (n as number) <= DAMAGE_LEVEL_MAX;
   return (
@@ -224,6 +224,9 @@ function isValidPolicy(p: Partial<Policy>): boolean {
     inRange(p.damage_level_from) &&
     inRange(p.damage_level_to) &&
     (p.damage_level_from as number) <= (p.damage_level_to as number) &&
+    (p.age_from === undefined || (Number.isInteger(p.age_from) && p.age_from >= 0)) &&
+    (p.age_to === undefined || (Number.isInteger(p.age_to) && p.age_to >= 0)) &&
+    (p.age_from === undefined || p.age_to === undefined || p.age_from <= p.age_to) &&
     (p.sex === "" || p.sex === "male" || p.sex === "female")
   );
 }

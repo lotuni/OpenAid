@@ -33,3 +33,7 @@ API の型・クライアント・モック(MSW)の説明、初期データ、�
 ## 管理者画面
 
 災害一覧・プロジェクト一覧・プロジェクト作成の説明は [docs/admin-projects.md](./docs/admin-projects.md) を参照。
+
+## ドナー画面
+
+寄付募集一覧・寄付の一覧・寄付作成の説明は [docs/donor-donations.md](./docs/donor-donations.md) を参照。

@@ -51,14 +51,16 @@ export type Sex = "male" | "female" | "";
  * 給付条件(決定済み)。
  * - grant_amount: 1 人あたりの給付額(RLUSD)。省略しない
  * - damage_level_from / damage_level_to: 被害レベル 0〜10
+ * - age_from / age_to: 省略可。省略した側は条件なし
  * - sex: male / female。空なら性別の条件なし
+ * - 1 つの寄付に複数の policy を付けられる。重なったときの扱いはバックエンドが決める
  */
 export type Policy = {
   grant_amount: Money;
   damage_level_from: number;
   damage_level_to: number;
-  age_from: number;
-  age_to: number;
+  age_from?: number;
+  age_to?: number;
   sex: Sex;
 };
 
