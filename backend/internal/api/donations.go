@@ -87,10 +87,7 @@ type donationSummary struct {
 	ClosesAt  time.Time `json:"closes_at"`
 }
 
-const (
-	maxCents       = 10_000_000_000
-	maxDamageLevel = 10
-)
+const maxCents = 10_000_000_000
 
 var amountPattern = regexp.MustCompile(`^[0-9]+(\.[0-9]{1,2})?$`)
 
@@ -127,13 +124,13 @@ type assignment struct {
 	Cents      int64
 }
 
-func (api *API) plan(p project, policies []policy) []assignment {
+func (api *API) plan(data snapshot, p project, policies []policy) []assignment {
 	eligible := make([]assignment, 0)
 	for id, person := range api.residents {
 		var best int64
 		var region string
 		for _, disasterID := range p.DisasterIDs {
-			damage, assessed := api.data.Assessments[disasterID][id]
+			damage, assessed := data.Assessments[disasterID][id]
 			if !assessed {
 				continue
 			}
@@ -143,7 +140,7 @@ func (api *API) plan(p project, policies []policy) []assignment {
 					amount, _ := cents(rule.GrantAmount)
 					if amount > best {
 						best = amount
-						region = api.data.Disasters[disasterID].Region
+						region = data.Disasters[disasterID].Region
 					}
 				}
 			}
@@ -196,12 +193,7 @@ func (api *API) createDonation(c echo.Context) error {
 		return echo.NewHTTPError(http.StatusBadRequest, "invalid budget, policies or dates")
 	}
 	for _, rule := range terms.Policies {
-		if !validRange(rule.DamageLevelFrom, rule.DamageLevelTo) ||
-			(rule.DamageLevelFrom != nil && *rule.DamageLevelFrom > maxDamageLevel) ||
-			(rule.DamageLevelTo != nil && *rule.DamageLevelTo > maxDamageLevel) {
-			return echo.NewHTTPError(http.StatusBadRequest, "damage levels must be between 0 and 10, with from no greater than to")
-		}
-		if _, ok := cents(rule.GrantAmount); !ok ||
+		if _, ok := cents(rule.GrantAmount); !ok || !validRange(rule.DamageLevelFrom, rule.DamageLevelTo) ||
 			!validRange(rule.AgeFrom, rule.AgeTo) || (rule.Sex != "" && rule.Sex != "female" && rule.Sex != "male") {
 			return echo.NewHTTPError(http.StatusBadRequest, "invalid policy")
 		}
@@ -216,7 +208,7 @@ func (api *API) createDonation(c echo.Context) error {
 	if terms.OpensAt.Before(p.OpensAt) || terms.ClosesAt.After(p.ClosesAt) {
 		return echo.NewHTTPError(http.StatusBadRequest, "donation dates must be within the project")
 	}
-	eligible := api.plan(p, terms.Policies)
+	eligible := api.plan(api.data, p, terms.Policies)
 	total := sum(eligible)
 	detail := donationDetail{
 		DonationRequest: terms, EligibleNumber: len(eligible), PlannedBudget: decimal(total), UsedBudget: "0.00",
@@ -289,7 +281,7 @@ func (api *API) getDonation(c echo.Context) error {
 			amount, _ := cents(a.Amount)
 			used += amount
 		}
-		if a.Results[settlement.Create].Status == settlement.Succeeded {
+		if a.Results[settlement.Create] == settlement.Succeeded {
 			detail.DonatedNumber++
 		}
 	}

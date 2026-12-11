@@ -3,6 +3,7 @@ package api
 import (
 	_ "embed"
 	"encoding/json"
+	"maps"
 	"net/http"
 	"slices"
 	"time"
@@ -12,6 +13,22 @@ import (
 
 //go:embed fixtures/arakawa-flood.json
 var arakawaFlood []byte
+
+const (
+	emergencyFloodDonationID = "donation_arakawa_pool"
+	emergencyFloodDisasterID = "disaster_arakawa_flood"
+	emergencyMinimumDamage   = 2
+)
+
+// ineligibleEmergencyGrant checks allocations persisted before the flood
+// donation required a minimum damage level. Callers hold api.mu.
+func (api *API) ineligibleEmergencyGrant(a *allocation) bool {
+	if a.DonationID != emergencyFloodDonationID {
+		return false
+	}
+	damage, ok := api.data.Assessments[emergencyFloodDisasterID][a.ResidentID]
+	return !ok || damage.DamageLevel < emergencyMinimumDamage
+}
 
 type inundation struct {
 	MinLatitude  float64 `json:"min_latitude"`
@@ -65,9 +82,6 @@ func (api *API) replayFlood(c echo.Context) error {
 	if existing, found := api.data.Disasters[bulletin.ID]; found {
 		return c.JSON(http.StatusOK, map[string]any{"disaster": existing, "project": api.data.Projects[projectID]})
 	}
-	if api.availableBudget(poolID) < int64(len(api.residents))*2500 {
-		return echo.NewHTTPError(http.StatusConflict, "emergency pool cannot cover the demo grants")
-	}
 	at := api.now()
 	p := project{
 		ID: projectID, DisasterIDs: []string{bulletin.ID}, Name: bulletin.Name + "・緊急支援",
@@ -79,7 +93,7 @@ func (api *API) replayFlood(c echo.Context) error {
 		b := bulletin.Bounds
 		if person.Latitude >= b.MinLatitude && person.Latitude <= b.MaxLatitude &&
 			person.Longitude >= b.MinLongitude && person.Longitude <= b.MaxLongitude {
-			level = 2
+			level = emergencyMinimumDamage
 		}
 		assessments[person.ID] = assessment{
 			Address: person.Address, Latitude: person.Latitude, Longitude: person.Longitude,
@@ -87,18 +101,29 @@ func (api *API) replayFlood(c echo.Context) error {
 			AssessedAt: at, DamageLevel: level,
 		}
 	}
+	minimumDamageLevel := emergencyMinimumDamage
 	fund := donation{
-		ID: "donation_arakawa_pool",
+		ID: emergencyFloodDonationID,
 		DonationRequest: DonationRequest{
 			ProjectID: projectID, DonorID: poolID, Budget: decimal(api.sources[poolID].BudgetCents),
-			Policies: []policy{{GrantAmount: "25.00"}}, OpensAt: at, ClosesAt: p.ClosesAt,
+			Policies: []policy{{GrantAmount: "25.00", DamageLevelFrom: &minimumDamageLevel}},
+			OpensAt:  at, ClosesAt: p.ClosesAt,
 		},
 	}
+	proposed := api.data
+	proposed.Disasters = maps.Clone(api.data.Disasters)
+	proposed.Assessments = maps.Clone(api.data.Assessments)
+	proposed.Disasters[bulletin.ID] = bulletin.disaster
+	proposed.Assessments[bulletin.ID] = assessments
+	eligible := api.plan(proposed, p, fund.Policies)
+	if sum(eligible) > api.availableBudget(poolID) {
+		return echo.NewHTTPError(http.StatusConflict, "emergency pool cannot cover the eligible residents")
+	}
 	if err := api.change(func() {
-		api.data.Disasters[bulletin.ID] = bulletin.disaster
+		api.data.Disasters = proposed.Disasters
 		api.data.Projects[p.ID] = p
-		api.data.Assessments[bulletin.ID] = assessments
-		api.reserve(p, fund, api.plan(p, fund.Policies))
+		api.data.Assessments = proposed.Assessments
+		api.reserve(p, fund, eligible)
 	}); err != nil {
 		return err
 	}

@@ -135,6 +135,10 @@ func (m *Mock) Lookup(ctx context.Context, id string, op Operation) (Result, err
 	return m.lookup(id, op)
 }
 
+func (m *Mock) Inspect(ctx context.Context, id string, op Operation) (Result, error) {
+	return m.Lookup(ctx, id, op)
+}
+
 func (m *Mock) lookup(id string, op Operation) (Result, error) {
 	if g := m.grants[id]; g != nil {
 		if result, ok := g.Results[op]; ok {

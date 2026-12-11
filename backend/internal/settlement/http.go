@@ -21,6 +21,9 @@ type HTTPClient struct {
 }
 
 var _ Service = (*HTTPClient)(nil)
+var _ Inspector = (*HTTPClient)(nil)
+
+const inspectionHeader = "X-Settlement-Inspection"
 
 func NewHTTPClient(endpoint, token string) (*HTTPClient, error) {
 	base, err := url.Parse(endpoint)
@@ -73,6 +76,15 @@ func (c *HTTPClient) Lookup(ctx context.Context, id string, op Operation) (Resul
 
 func (c *HTTPClient) operation(ctx context.Context, method, id string, op Operation, payload []byte) (Result, error) {
 	endpoint := c.base.JoinPath("v1", "grants", url.PathEscape(id), string(op))
+	return c.request(ctx, method, endpoint, payload, false)
+}
+
+func (c *HTTPClient) Inspect(ctx context.Context, id string, op Operation) (Result, error) {
+	endpoint := c.base.JoinPath("v1", "grants", url.PathEscape(id), string(op), "inspect")
+	return c.request(ctx, http.MethodGet, endpoint, nil, true)
+}
+
+func (c *HTTPClient) request(ctx context.Context, method string, endpoint *url.URL, payload []byte, inspect bool) (Result, error) {
 	req, err := http.NewRequestWithContext(ctx, method, endpoint.String(), bytes.NewReader(payload))
 	if err != nil {
 		return Result{}, err
@@ -89,6 +101,9 @@ func (c *HTTPClient) operation(ctx context.Context, method, id string, op Operat
 		return Result{}, err
 	}
 	defer res.Body.Close()
+	if inspect && res.Header.Get(inspectionHeader) != "true" {
+		return Result{}, fmt.Errorf("settlement adapter does not support inspection without resubmission (HTTP %d)", res.StatusCode)
+	}
 	if method == http.MethodGet && res.StatusCode == http.StatusNotFound {
 		return Result{}, ErrNotFound
 	}

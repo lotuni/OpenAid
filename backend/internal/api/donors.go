@@ -10,8 +10,8 @@ import (
 )
 
 func usesBudget(a *allocation) bool {
-	return !(a.Status == failed && a.Results[settlement.Create].Status != settlement.Succeeded) &&
-		a.Results[settlement.Refund].Status != settlement.Succeeded
+	return !(a.Status == failed && a.Results[settlement.Create] != settlement.Succeeded) &&
+		a.Results[settlement.Refund] != settlement.Succeeded
 }
 
 func (api *API) availableBudget(owner string) int64 {
@@ -80,11 +80,11 @@ func (api *API) regionalTotals(owner string) []regionalTotals {
 		total := totals[region]
 		total.Region = region
 		amount, _ := cents(a.Amount)
-		if a.Results[settlement.Claim].Status == settlement.Succeeded {
+		if a.Results[settlement.Claim] == settlement.Succeeded {
 			total.ReceivedCount++
 			total.receivedCents += amount
 		}
-		if a.Results[settlement.Refund].Status == settlement.Succeeded {
+		if a.Results[settlement.Refund] == settlement.Succeeded {
 			total.RefundedCount++
 			total.refundedCents += amount
 		}

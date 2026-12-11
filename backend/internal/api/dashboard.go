@@ -8,44 +8,35 @@ import (
 	"github.com/labstack/echo/v4"
 )
 
-const (
-	refundPending = "refund_pending"
-	refunded      = "refunded"
-)
-
-type grantTotal struct {
+type dashboardTotal struct {
 	Count  int    `json:"count"`
 	Amount string `json:"amount"`
-	cents  int64
 }
 
 type donationDashboard struct {
-	DonationID string                `json:"donation_id"`
-	ProjectID  string                `json:"project_id"`
-	DonorID    string                `json:"donor_id"`
-	AsOf       time.Time             `json:"as_of"`
-	Budget     string                `json:"budget"`
-	UsedBudget string                `json:"used_budget"`
-	Totals     map[string]grantTotal `json:"totals"`
+	DonationID string                    `json:"donation_id"`
+	ProjectID  string                    `json:"project_id"`
+	DonorID    string                    `json:"donor_id"`
+	AsOf       time.Time                 `json:"as_of"`
+	Budget     string                    `json:"budget"`
+	UsedBudget string                    `json:"used_budget"`
+	Totals     map[string]dashboardTotal `json:"totals"`
 }
 
-func (api *API) getDonationDashboard(c echo.Context) error {
+func (api *API) donationDashboard(c echo.Context) error {
+	owner := staffID(c)
+	if owner == "" {
+		return echo.NewHTTPError(http.StatusUnauthorized, "donor authentication required")
+	}
 	api.mu.Lock()
+	defer api.mu.Unlock()
 	fund, ok := api.data.Donations[c.Param("donation_id")]
-	if !ok {
-		api.mu.Unlock()
+	if !ok || !canViewDonation(owner, fund) {
 		return echo.NewHTTPError(http.StatusNotFound, "donation not found")
 	}
-
 	at := api.now()
-	budget, _ := cents(fund.Budget)
-	result := donationDashboard{
-		DonationID: fund.ID, ProjectID: fund.ProjectID, DonorID: fund.DonorID,
-		AsOf: at, Budget: decimal(budget),
-		Totals: map[string]grantTotal{
-			claimable: {}, processing: {}, received: {}, refundPending: {}, refunded: {},
-		},
-	}
+	counts := make(map[string]int)
+	amounts := make(map[string]int64)
 	var used int64
 	for _, a := range api.data.Allocations {
 		if a.DonationID != fund.ID {
@@ -55,37 +46,35 @@ func (api *API) getDonationDashboard(c echo.Context) error {
 		if usesBudget(a) {
 			used += amount
 		}
-		status := dashboardStatus(a, fund.OpensAt, at)
-		if status != "" {
-			total := result.Totals[status]
-			total.Count++
-			total.cents += amount
-			result.Totals[status] = total
+		if status := dashboardStatus(a, fund, at, api.ineligibleEmergencyGrant(a)); status != "" {
+			counts[status]++
+			amounts[status] += amount
 		}
 	}
-	api.mu.Unlock()
-
-	result.UsedBudget = decimal(used)
-	for status, total := range result.Totals {
-		total.Amount = decimal(total.cents)
-		result.Totals[status] = total
+	totals := make(map[string]dashboardTotal, 5)
+	for _, status := range []string{claimable, processing, received, "refund_pending", "refunded"} {
+		totals[status] = dashboardTotal{Count: counts[status], Amount: decimal(amounts[status])}
 	}
-	return c.JSON(http.StatusOK, result)
+	budget, _ := cents(fund.Budget)
+	return c.JSON(http.StatusOK, donationDashboard{
+		DonationID: fund.ID, ProjectID: fund.ProjectID, DonorID: fund.DonorID, AsOf: at,
+		Budget: decimal(budget), UsedBudget: decimal(used), Totals: totals,
+	})
 }
 
-func dashboardStatus(a *allocation, opensAt, at time.Time) string {
+func dashboardStatus(a *allocation, fund donation, at time.Time, blocked bool) string {
 	switch {
-	case a.Results[settlement.Refund].Status == settlement.Succeeded:
-		return refunded
-	case a.Status == received:
+	case a.Results[settlement.Refund] == settlement.Succeeded:
+		return "refunded"
+	case a.Results[settlement.Claim] == settlement.Succeeded:
 		return received
 	case a.Status == processing:
 		return processing
-	case a.Results[settlement.Create].Status != settlement.Succeeded:
+	case a.Results[settlement.Create] != settlement.Succeeded:
 		return ""
 	case !at.Before(a.ClaimDeadline):
-		return refundPending
-	case a.Status == claimable && !at.Before(opensAt):
+		return "refund_pending"
+	case a.Status == claimable && !blocked && !at.Before(fund.OpensAt):
 		return claimable
 	default:
 		return ""

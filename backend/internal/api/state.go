@@ -20,6 +20,33 @@ type snapshot struct {
 	Assessments map[string]map[string]assessment
 }
 
+const statusOnlySnapshot = 1
+
+// operationStatuses reads both the current status strings and legacy result
+// objects. Legacy transaction details are discarded during decoding.
+type operationStatuses map[settlement.Operation]settlement.Status
+
+func (statuses *operationStatuses) UnmarshalJSON(data []byte) error {
+	var raw map[settlement.Operation]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	result := make(operationStatuses, len(raw))
+	for operation, value := range raw {
+		var status settlement.Status
+		if err := json.Unmarshal(value, &status); err != nil {
+			var legacy struct{ Status settlement.Status }
+			if err := json.Unmarshal(value, &legacy); err != nil {
+				return err
+			}
+			status = legacy.Status
+		}
+		result[operation] = status
+	}
+	*statuses = result
+	return nil
+}
+
 func NewDemo(now func() time.Time, path string) (*API, error) {
 	mockPath := ""
 	if path != "" {
@@ -71,6 +98,7 @@ func (api *API) change(update func()) error {
 		return err
 	}
 	update()
+	api.data.Version = statusOnlySnapshot
 	after, err := json.Marshal(api.data)
 	if err == nil && bytes.Equal(before, after) {
 		return nil

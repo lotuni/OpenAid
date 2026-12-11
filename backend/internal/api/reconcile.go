@@ -25,16 +25,25 @@ func (api *API) Reconcile(ctx context.Context) error {
 		}
 		api.mu.Lock()
 		original := *api.data.Allocations[index]
+		blocked := api.ineligibleEmergencyGrant(&original)
 		api.mu.Unlock()
 
 		next := original
 		next.Results = maps.Clone(original.Results)
+		if next.Results == nil {
+			next.Results = make(operationStatuses)
+		}
 		op, ok := api.nextOperation(&next)
 		if !ok {
 			continue
 		}
 		callCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
-		err := api.reconcileOperation(callCtx, &next, op)
+		var err error
+		if blocked && op != settlement.Refund {
+			err = api.inspectBlockedOperation(callCtx, &next, op)
+		} else {
+			err = api.reconcileOperation(callCtx, &next, op)
+		}
 		cancel()
 		if err != nil {
 			reconcileErr = errors.Join(reconcileErr, fmt.Errorf("grant %s %s: %w", next.ID, op, err))
@@ -55,6 +64,35 @@ func (api *API) Reconcile(ctx context.Context) error {
 	return reconcileErr
 }
 
+func (api *API) inspectBlockedOperation(ctx context.Context, a *allocation, op settlement.Operation) error {
+	inspector, ok := api.service.(settlement.Inspector)
+	if !ok {
+		return errors.New("settlement inspection without resubmission is unavailable")
+	}
+	result, err := inspector.Inspect(ctx, a.ID, op)
+	if errors.Is(err, settlement.ErrNotFound) {
+		if _, known := a.Results[op]; known {
+			return errors.New("settlement inspection lost an operation already recorded by the API")
+		}
+		a.Status = failed
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	a.Results[op] = result.Status
+	switch {
+	case result.Status == settlement.Pending:
+		// An already submitted claim may still validate. Keep it in processing.
+	case op == settlement.Claim && result.Status == settlement.Succeeded:
+		a.Status = received
+	default:
+		// A confirmed create still reserves funds and is eligible for refund.
+		a.Status = failed
+	}
+	return nil
+}
+
 func (api *API) nextOperation(a *allocation) (settlement.Operation, bool) {
 	switch a.Status {
 	case creating:
@@ -62,10 +100,8 @@ func (api *API) nextOperation(a *allocation) (settlement.Operation, bool) {
 	case processing:
 		return settlement.Claim, true
 	case claimable, expired, failed:
-		_, refundRecorded := a.Results[settlement.Refund]
-		refundPending := a.Results[settlement.Refund].Status == settlement.Pending
-		if !api.now().Before(a.ClaimDeadline) && a.Results[settlement.Create].Status == settlement.Succeeded &&
-			(!refundRecorded || refundPending) {
+		if !api.now().Before(a.ClaimDeadline) && a.Results[settlement.Create] == settlement.Succeeded &&
+			a.Results[settlement.Refund] != settlement.Succeeded {
 			if a.Status == claimable {
 				a.Status = expired
 			}
@@ -98,13 +134,15 @@ func (api *API) reconcileOperation(ctx context.Context, a *allocation, op settle
 		case settlement.Refund:
 			result, err = api.service.RefundEscrow(ctx, a.ID)
 		}
+	case err == nil && op == settlement.Refund && result.CanRetryRefund():
+		result, err = api.service.RefundEscrow(ctx, a.ID)
 	case err == nil && result.Status == settlement.Pending && api.demo != nil:
 		result, err = api.demo.Resolve(a.ID, op, "")
 	}
 	if err != nil {
 		return err
 	}
-	a.Results[op] = operationState{Status: result.Status}
+	a.Results[op] = result.Status
 	switch {
 	case op == settlement.Create && result.Status == settlement.Succeeded:
 		a.Status = claimable

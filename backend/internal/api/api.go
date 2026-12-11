@@ -45,12 +45,7 @@ type allocation struct {
 	ResidentID string
 	Region     string
 	Terms      settlement.Grant
-	// Keep the existing JSON shape so older snapshots can load just the status.
-	Results map[settlement.Operation]operationState
-}
-
-type operationState struct {
-	Status settlement.Status
+	Results    operationStatuses
 }
 
 type API struct {
@@ -69,7 +64,7 @@ func (api *API) newAllocation(residentID, fundingWallet string, grant Grant) *al
 	grant.ID = grants.NewID()
 	grant.Status = creating
 	return &allocation{
-		Grant: grant, ResidentID: residentID, Results: make(map[settlement.Operation]operationState),
+		Grant: grant, ResidentID: residentID, Results: make(operationStatuses),
 		Terms: settlement.Grant{
 			ID: grant.ID, FundingWallet: fundingWallet, RecipientWallet: api.residents[residentID].Wallet,
 			AmountRLUSD: grant.Amount, ClaimDeadline: grant.ClaimDeadline,
@@ -78,16 +73,21 @@ func (api *API) newAllocation(residentID, fundingWallet string, grant Grant) *al
 }
 
 func (api *API) Register(e *echo.Echo) {
+	api.registerRoutes(e.Group(""))
+	api.registerRoutes(e.Group("/api"))
+}
+
+func (api *API) registerRoutes(e *echo.Group) {
 	e.GET("/me/grants", api.listGrants)
 	e.POST("/accept", api.accept)
 	e.POST("/demo/flood/replay", api.replayFlood)
 	e.GET("/disasters", api.listDisasters)
 	e.GET("/disasters/:disaster_id/projects", api.listProjects)
 	e.POST("/projects", api.createProject)
-	e.GET("/projects/:project_id/donations", api.listProjectDonations)
 	e.POST("/donations", api.createDonation)
+	e.GET("/projects/:project_id/donations", api.listProjectDonations)
 	e.GET("/donations/:donation_id", api.getDonation)
-	e.GET("/donations/:donation_id/dashboard", api.getDonationDashboard)
+	e.GET("/donations/:donation_id/dashboard", api.donationDashboard)
 	e.GET("/donations/:donation_id/transactions", api.donationTransactions)
 	e.GET("/donors/me/summary", api.donorSummary)
 }
@@ -114,6 +114,9 @@ func (api *API) listGrants(c echo.Context) error {
 	for _, a := range api.data.Allocations {
 		if a.ResidentID == id && a.Status != creating && a.Status != failed &&
 			!api.now().Before(api.data.Donations[a.DonationID].OpensAt) {
+			if api.ineligibleEmergencyGrant(a) && a.Status != received && a.Status != processing {
+				continue
+			}
 			grant := a.Grant
 			if grant.Status == claimable && !api.now().Before(grant.ClaimDeadline) {
 				grant.Status = expired
@@ -141,6 +144,9 @@ func (api *API) accept(c echo.Context) error {
 	for _, a := range api.data.Allocations {
 		if a.ID != request.GrantID || a.ResidentID != id || a.Status == creating || a.Status == failed {
 			continue
+		}
+		if api.ineligibleEmergencyGrant(a) {
+			return echo.NewHTTPError(http.StatusConflict, "grant does not meet the emergency eligibility policy")
 		}
 		if !api.now().Before(a.ClaimDeadline) {
 			return echo.NewHTTPError(http.StatusConflict, "grant has expired")

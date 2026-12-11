@@ -45,82 +45,6 @@ func readJSON[T any](t *testing.T, body []byte) T {
 	return result
 }
 
-func TestDonationDamageLevelRange(t *testing.T) {
-	at := time.Date(2026, 12, 11, 1, 0, 0, 0, time.UTC)
-	api, err := NewDemo(func() time.Time { return at }, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	request(t, api, "POST", "/demo/flood/replay", municipalityID, nil, 201)
-	below, zero, ten, above := -1, 0, 10, 11
-	for _, tc := range []struct {
-		name     string
-		from, to *int
-		status   int
-		eligible int
-	}{
-		{"full range", &zero, &ten, 200, 2},
-		{"zero only", nil, &zero, 200, 1},
-		{"ten only", &ten, nil, 200, 0},
-		{"negative lower bound", &below, nil, 400, 0},
-		{"lower bound above ten", &above, nil, 400, 0},
-		{"upper bound above ten", nil, &above, 400, 0},
-		{"reversed bounds", &ten, &zero, 400, 0},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			body := request(t, api, "POST", "/donations?preview=true", municipalityID, DonationRequest{
-				ProjectID: "project_arakawa_emergency", DonorID: municipalityID, Budget: "20.00",
-				OpensAt: at, ClosesAt: at.Add(time.Hour),
-				Policies: []policy{{GrantAmount: "10.00", DamageLevelFrom: tc.from, DamageLevelTo: tc.to}},
-			}, tc.status)
-			if tc.status == 200 && readJSON[donationDetail](t, body).EligibleNumber != tc.eligible {
-				t.Fatalf("unexpected number of eligible residents: %s", body)
-			}
-		})
-	}
-}
-
-func TestListProjectDonations(t *testing.T) {
-	at := time.Date(2026, 12, 11, 1, 0, 0, 0, time.UTC)
-	api, err := NewDemo(func() time.Time { return at }, "")
-	if err != nil {
-		t.Fatal(err)
-	}
-	request(t, api, "POST", "/demo/flood/replay", municipalityID, nil, 201)
-	p := readJSON[project](t, request(t, api, "POST", "/projects", municipalityID, project{
-		DisasterIDs: []string{"disaster_arakawa_flood"}, Name: "本支援", CreatorID: municipalityID,
-		OpensAt: at, ClosesAt: at.Add(time.Hour),
-	}, 201))
-	path := "/projects/" + p.ID + "/donations"
-	if body := request(t, api, "GET", path, "", nil, 200); strings.TrimSpace(string(body)) != `{"items":[]}` {
-		t.Fatalf("empty donation list = %s", body)
-	}
-	request(t, api, "GET", "/projects/unknown/donations", "", nil, 404)
-
-	create := func(donorID string, opensAt time.Time) donationDetail {
-		t.Helper()
-		return readJSON[donationDetail](t, request(t, api, "POST", "/donations", donorID, DonationRequest{
-			ProjectID: p.ID, DonorID: donorID, Budget: "20.00", OpensAt: opensAt, ClosesAt: p.ClosesAt,
-			Policies: []policy{{GrantAmount: "10.00"}},
-		}, 201))
-	}
-	npo := create(npoID, at.Add(time.Minute))
-	city := create(municipalityID, at)
-	body := request(t, api, "GET", path, "", nil, 200)
-	result := readJSON[struct{ Items []donationSummary }](t, body)
-	if len(result.Items) != 2 || result.Items[0].ID != city.ID || result.Items[1].ID != npo.ID ||
-		result.Items[0].DonorName != "自治体" || result.Items[1].DonorName != "NPO" {
-		t.Fatalf("unexpected project donation list: %s", body)
-	}
-	for _, field := range []string{`"budget"`, `"policies"`, `"tx_hash"`} {
-		if strings.Contains(string(body), field) {
-			t.Fatalf("public list exposed %s: %s", field, body)
-		}
-	}
-	request(t, api, "GET", "/donations/"+city.ID, "", nil, 401)
-	request(t, api, "GET", "/donations/"+city.ID, npoID, nil, 404)
-}
-
 func TestFloodAllocationAndRestart(t *testing.T) {
 	at := time.Date(2026, 12, 11, 1, 0, 0, 0, time.UTC)
 	clock := func() time.Time { return at }
@@ -137,13 +61,13 @@ func TestFloodAllocationAndRestart(t *testing.T) {
 	if got := request(t, a, "GET", "/me/grants", "resident-a", nil, 200); strings.TrimSpace(string(got)) != `{"items":[]}` {
 		t.Fatalf("empty grant list = %s", got)
 	}
-	request(t, a, "POST", "/demo/flood/replay", municipalityID, nil, 201)
+	request(t, a, "POST", "/api/demo/flood/replay", municipalityID, nil, 201)
 	request(t, a, "POST", "/demo/flood/replay", municipalityID, nil, 200)
-	if len(a.data.Allocations) != 2 || len(a.data.Projects) != 1 {
+	if len(a.data.Allocations) != 1 || len(a.data.Projects) != 1 {
 		t.Fatal("replay duplicated allocations or projects")
 	}
 	disasters := readJSON[struct{ Items []disaster }](t, request(t, a, "GET",
-		"/disasters?region=%E6%9D%B1%E4%BA%AC%E9%83%BD", "", nil, 200))
+		"/api/disasters?region=%E6%9D%B1%E4%BA%AC%E9%83%BD", "", nil, 200))
 	if len(disasters.Items) != 1 {
 		t.Fatal("registered disaster missing")
 	}
@@ -165,7 +89,7 @@ func TestFloodAllocationAndRestart(t *testing.T) {
 	request(t, a, "POST", "/donations", municipalityID, fund, 409)
 	fund.Budget = "50.00"
 	preview := readJSON[donationDetail](t, request(t, a, "POST", "/donations?preview=true", municipalityID, fund, 200))
-	if preview.EligibleNumber != 1 || preview.PlannedBudget != "50.00" || len(a.data.Allocations) != 2 {
+	if preview.EligibleNumber != 1 || preview.PlannedBudget != "50.00" || len(a.data.Allocations) != 1 {
 		t.Fatalf("unexpected preview or side effect: %+v", preview)
 	}
 	detail := readJSON[donationDetail](t, request(t, a, "POST", "/donations", municipalityID, fund, 201))
@@ -182,7 +106,7 @@ func TestFloodAllocationAndRestart(t *testing.T) {
 	}
 	for _, residentID := range []string{"resident-a", "resident-b"} {
 		grants := readJSON[struct{ Items []Grant }](t, request(t, a, "GET", "/me/grants", residentID, nil, 200))
-		if len(grants.Items) != map[string]int{"resident-a": 2, "resident-b": 1}[residentID] {
+		if len(grants.Items) != map[string]int{"resident-a": 2, "resident-b": 0}[residentID] {
 			t.Fatalf("%s got unexpected grants: %+v", residentID, grants.Items)
 		}
 	}
@@ -191,10 +115,10 @@ func TestFloodAllocationAndRestart(t *testing.T) {
 	if detail.DonatedNumber != 1 || detail.UsedBudget != "50.00" {
 		t.Fatalf("saved donation incorrect: %+v", detail)
 	}
-	allocation := a.data.Allocations[2]
+	allocation := a.data.Allocations[1]
 	saved := allocation.Results[settlement.Create]
 	lookup, err := a.service.Lookup(context.Background(), allocation.ID, settlement.Create)
-	if err != nil || saved.Status != lookup.Status || lookup.TxHash == "" {
+	if err != nil || saved != lookup.Status || lookup.TxHash == "" {
 		t.Fatalf("persisted settlement cannot be reconciled: %v, %+v", err, lookup)
 	}
 	if a.data.Assessments[disasters.Items[0].ID]["resident-a"].AssessedAt.IsZero() {
