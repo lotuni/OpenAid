@@ -30,6 +30,11 @@ func main() {
 	if err != nil {
 		e.Logger.Fatal(err)
 	}
+	if amount := os.Getenv("XRPL_FLOOD_GRANT_AMOUNT"); amount != "" {
+		if err := backend.SetFloodGrantAmount(amount); err != nil {
+			e.Logger.Fatal(err)
+		}
+	}
 
 	e.GET("/", func(c echo.Context) error {
 		return c.String(http.StatusOK, "Hello, Echo!")

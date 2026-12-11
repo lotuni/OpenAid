@@ -8,7 +8,7 @@ import (
 	"fmt"
 	"os"
 
-	_ "github.com/lib/pq"
+	"github.com/lib/pq"
 )
 
 type Point struct {
@@ -95,8 +95,18 @@ CREATE TABLE IF NOT EXISTS residents (
     postal_code text NOT NULL REFERENCES postal_areas(postal_code),
     wallet text NOT NULL CHECK (wallet <> ''),
     age integer NOT NULL CHECK (age BETWEEN 0 AND 150),
-    sex text NOT NULL CHECK (sex IN ('female', 'male'))
+    sex text NOT NULL CHECK (sex IN ('female', 'male', 'unknown'))
 );
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM pg_constraint WHERE conrelid = 'residents'::regclass
+            AND conname = 'residents_sex_check' AND pg_get_constraintdef(oid) NOT LIKE '%unknown%'
+    ) THEN
+        ALTER TABLE residents DROP CONSTRAINT residents_sex_check,
+            ADD CONSTRAINT residents_sex_check CHECK (sex IN ('female', 'male', 'unknown'));
+    END IF;
+END $$;
 CREATE TABLE IF NOT EXISTS resident_homes (
     resident_id text PRIMARY KEY REFERENCES residents(id) ON DELETE CASCADE,
     latitude double precision NOT NULL CHECK (latitude BETWEEN -90 AND 90),
@@ -111,8 +121,13 @@ func Save(ctx context.Context, db *sql.DB, profiles []Profile, areas map[string]
 type DemoPopulationArea struct {
 	PostalCode string
 	First      int
-	Count      int
-	Male       int
+	Center     Point
+	Residents  []Demographics
+}
+
+type Demographics struct {
+	Age int
+	Sex string
 }
 
 func SaveDemoPopulation(ctx context.Context, db *sql.DB, examples []Profile, areas map[string]Area, population []DemoPopulationArea, ifEmpty bool) error {
@@ -173,17 +188,22 @@ func save(ctx context.Context, db *sql.DB, profiles []Profile, areas map[string]
 		}
 	}
 	for _, area := range population {
+		ages := make([]int64, len(area.Residents))
+		sexes := make([]string, len(area.Residents))
+		for i, demographics := range area.Residents {
+			ages[i] = int64(demographics.Age)
+			sexes[i] = demographics.Sex
+		}
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO residents (id, postal_code, wallet, age, sex)
-			SELECT id, $1, 'demo-' || id, (n * 37) % 101,
-				CASE WHEN n - $2 < $4 THEN 'male' ELSE 'female' END
-			FROM generate_series($2::integer, $3::integer) AS series(n)
-			CROSS JOIN LATERAL (SELECT 'resident-kawagoe-' || lpad(n::text, 6, '0') AS id) AS resident
+			SELECT id, $1, 'demo-' || id, age, sex
+			FROM unnest($3::integer[], $4::text[]) WITH ORDINALITY AS demo(age, sex, position)
+			CROSS JOIN LATERAL (SELECT 'resident-kawagoe-' || lpad(($2::integer + position - 1)::text, 6, '0') AS id) AS resident
 			ON CONFLICT (id) DO UPDATE SET postal_code = EXCLUDED.postal_code,
 				wallet = EXCLUDED.wallet, age = EXCLUDED.age, sex = EXCLUDED.sex
 			WHERE (residents.postal_code, residents.wallet, residents.age, residents.sex)
 				IS DISTINCT FROM (EXCLUDED.postal_code, EXCLUDED.wallet, EXCLUDED.age, EXCLUDED.sex)`,
-			area.PostalCode, area.First, area.First+area.Count-1, area.Male); err != nil {
+			area.PostalCode, area.First, pq.Array(ages), pq.Array(sexes)); err != nil {
 			return fmt.Errorf("save Kawagoe residents for postal code %s: %w", area.PostalCode, err)
 		}
 	}

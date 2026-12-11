@@ -161,7 +161,7 @@
   {"name":"熊野町","postal_code":"3501146","postal_town":"熊野町","population":1373,"male":704,"center":[139.503234,35.875894],"keys":["112010910"]},
   {"name":"牛子","postal_code":"3500017","postal_town":"牛子","population":846,"male":431,"center":[139.508738,35.892066],"keys":[]},
   {"name":"田町","postal_code":"3501113","postal_town":"田町","population":1191,"male":596,"center":[139.475836,35.914121],"keys":["112010220"]},
-  {"name":"的場","postal_code":"3501101","postal_town":"的場","population":14139,"male":7121,"center":[139.437627,35.913387],"keys":["11201117001","11201117002"]},
+  {"name":"的場","postal_code":"3501101","postal_town":"的場","population":14139,"male":7121,"unknown":1,"center":[139.437627,35.913387],"keys":["11201117001","11201117002"]},
   {"name":"的場1丁目","postal_code":"3501101","postal_town":"的場","population":1393,"male":703,"center":[139.428404,35.913124],"keys":["11201118001"]},
   {"name":"的場2丁目","postal_code":"3501101","postal_town":"的場","population":1574,"male":793,"center":[139.42701,35.915753],"keys":["11201118002"]},
   {"name":"的場北1丁目","postal_code":"3501102","postal_town":"的場北","population":499,"male":229,"center":[139.43921,35.926199],"keys":["11201123001"]},

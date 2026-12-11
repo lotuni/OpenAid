@@ -77,7 +77,7 @@ func ReadProfiles(input io.Reader) ([]Profile, error) {
 		p := &profiles[i]
 		if !residentID.MatchString(p.ID) || seen[p.ID] || !postalCode.MatchString(p.PostalCode) ||
 			strings.TrimSpace(p.Wallet) == "" || p.Age < 0 || p.Age > 150 ||
-			(p.Sex != "female" && p.Sex != "male") || p.Address != "" {
+			(p.Sex != "female" && p.Sex != "male" && p.Sex != "unknown") || p.Address != "" {
 			return nil, fmt.Errorf("invalid or duplicate resident at row %d", i+1)
 		}
 		p.PostalCode = strings.ReplaceAll(p.PostalCode, "-", "")

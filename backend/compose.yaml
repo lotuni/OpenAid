@@ -36,6 +36,7 @@ services:
     environment:
       DATABASE_URL: postgres://grants:grants@postgres:5432/grants?sslmode=disable
       XRPL_API_STATE: /data/state.json
+      XRPL_FLOOD_GRANT_AMOUNT: ${XRPL_FLOOD_GRANT_AMOUNT:-25.00}
     ports:
       - "127.0.0.1:${BACKEND_PORT:-8080}:8080"
     volumes:

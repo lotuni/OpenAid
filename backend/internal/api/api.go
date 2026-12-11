@@ -43,15 +43,16 @@ type allocation struct {
 }
 
 type API struct {
-	mu        sync.Mutex
-	workerMu  sync.Mutex
-	now       func() time.Time
-	service   settlement.Service
-	demo      *settlement.Mock
-	path      string
-	data      snapshot
-	residents map[string]resident
-	sources   map[string]donor
+	mu               sync.Mutex
+	workerMu         sync.Mutex
+	now              func() time.Time
+	service          settlement.Service
+	demo             *settlement.Mock
+	path             string
+	data             snapshot
+	residents        map[string]resident
+	sources          map[string]donor
+	floodGrantAmount string
 }
 
 func (api *API) newAllocation(residentID, fundingWallet string, grant Grant) *allocation {

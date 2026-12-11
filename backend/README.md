@@ -19,6 +19,8 @@ API はホストの `127.0.0.1:8080`、PostgreSQL は `127.0.0.1:5432` で利用
 
 Compose の初回起動では、川越市が公表した 2026 年 12 月 1 日時点の町字別人口を使い、人口のある 234 町字に計 353,163 人の架空住民を生成します。複数の地区に分かれた同じ町字は合算し、再掲分は除きます。人口の入力は [`kawagoe-population.json`](cmd/resident-import/kawagoe-population.json) に収録しています。[川越市の町字別人口](https://www.city.kawagoe.saitama.jp/shisei/tokei/1007912/1007916.html)
 
+各町字の男女別人数と、市全体の各歳・男女別人数を公表値に合わせます。年齢は同じ性別の住民間で再現可能な順序で割り当てます。100 歳以上は `age = 100`、性別不詳は `sex = 'unknown'` として保存します。年齢別人口の入力は [`kawagoe-ages.json`](cmd/resident-import/kawagoe-ages.json) に収録しています。[川越市の年齢別・男女別人口](https://www.city.kawagoe.saitama.jp/shisei/tokei/1007912/1007917.html)
+
 `demo-residents.json` の架空住宅 A・B は、鴨田（350-0844）の人口に含まれます。生成した他の住民は住宅座標が未登録です。2019 年の浸水 GeoJSON を再生すると、約 44 m 離れた住宅 A と B のうち、範囲内の A に緊急支援枠が作られます。`-kawagoe-demo` では収録済みの郵便番号と代表点を使います。通常の JSON 取り込みでは、郵便番号を HeartRails Geo API に送ります。
 
 出典：[日本郵便の郵便番号データ](https://www.post.japanpost.jp/service/search/zipcode/download/utf-zip.html)、[Geolonia 住所データ](https://geolonia.github.io/japanese-addresses/)、[CODH 国勢調査町丁・字等別境界データセット](https://geoshape.ex.nii.ac.jp/ka/resource/11201.html)（e-Stat の令和 2 年国勢調査を加工）
@@ -67,6 +69,41 @@ Vite の開発プロキシは `/api` を付けたまま転送します。Echo �
 
 `Authorization: Bearer demo-municipality` を付けて `POST /demo/flood/replay` を呼ぶと、デモの洪水を登録できます。被支援者は `Authorization: Bearer demo-resident-a` を付けて `GET /me/grants` を呼び、受取可能な `grant_id` を `POST /accept` に渡します。寄付元は `demo-municipality` または `demo-npo` を使って、自分に閲覧権限のある寄付の詳細とダッシュボードを開けます。
 
+### 100 RLUSD の少人数デモ
+
+[`demo-residents-small.json`](demo-residents-small.json) は、標準の住民 A・B と、川越市の合成住民から選んだ 74 歳の女性と 19 歳の男性の計 4 人です。住宅座標は浸水範囲の内外を検証するために置いた架空の位置です。洪水再生で範囲内の A と 74 歳の住民に 25 RLUSD ずつ、計 50 RLUSD を拘束します。範囲外の 2 人には給付枠がありません。A が受け取り、もう一人が期限まで受け取らなければ、25 RLUSD が緊急支援プールに戻ります。
+
+`backend` ディレクトリで、少人数用の PostgreSQL とモック API を別の Compose プロジェクトで起動します。
+
+```sh
+export BACKEND_PORT=18086 POSTGRES_PORT=15436
+docker compose -p ft-xrpl-kawagoe-small up -d --wait postgres
+docker compose -p ft-xrpl-kawagoe-small run --build --rm \
+  -v "$PWD/demo-residents-small.json:/input/residents.json:ro" \
+  resident-import resident-import -if-empty -file /input/residents.json
+docker compose -p ft-xrpl-kawagoe-small up -d --no-deps backend
+curl -fsS -X POST -H 'Authorization: Bearer demo-municipality' http://127.0.0.1:18086/demo/flood/replay
+```
+
+通常の受取期限は 24 時間です。`go test ./internal/api -run TestSmallKawagoeFloodDemo` はモックの時計を進め、受取・取消・予算の回復まで検証します。XRPL Testnet でこの住民構成を使う場合は、少人数用 DB と以下の Testnet 用状態ファイルを使い、4 人分の公開アドレスを設定します。予算の一例は `municipal-pool` に 50 RLUSD、`municipality` と `npo` に各 25 RLUSD です。
+
+### 1,000 人の抽出デモ
+
+川越市の合成住民を町字順に並べ、等しい人数の区間から 1 人ずつ抽出します。町字の人口が多いほど抽出される人数が増えます。標準の住民 A・B を含めた計 1,000 人で、抽出元の年齢・性別を使います。抽出住民の住宅座標は、町字の代表点付近に置いた検証用の点です。
+
+`backend` ディレクトリで、専用の PostgreSQL に抽出住民を登録してモック API を起動します。1 人 0.10 RLUSD なら、1,000 人全員が対象になっても、100 RLUSD の緊急支援プールの予算内です。
+
+```sh
+export BACKEND_PORT=18087 POSTGRES_PORT=15437 XRPL_FLOOD_GRANT_AMOUNT=0.10
+docker compose -p ft-xrpl-kawagoe-1000 up -d --wait postgres
+docker compose -p ft-xrpl-kawagoe-1000 run --build --rm resident-import \
+  resident-import -kawagoe-sample 1000 -file /opt/grant-api/demo-residents.json
+docker compose -p ft-xrpl-kawagoe-1000 up -d --no-deps backend
+curl -fsS -X POST -H 'Authorization: Bearer demo-municipality' http://127.0.0.1:18087/demo/flood/replay
+```
+
+`XRPL_FLOOD_GRANT_AMOUNT` は、新しい緊急支援枠の 1 人あたり金額です。未指定時は 25 RLUSD です。
+
 ### XRPL Testnet
 
 Testnet では専用の PostgreSQL データベースを `DATABASE_URL` に指定し、`go run ./cmd/resident-import -if-empty` で住民 A・B を取り込みます。以下を設定し、ホストの `backend` で `go run .` を実行します。Docker 側の `backend` を起動済みの場合は先に `docker compose stop backend` でポートを空けます。Testnet モードは `127.0.0.1:8080` で待ち受けます。
@@ -79,7 +116,7 @@ Testnet では専用の PostgreSQL データベースを `DATABASE_URL` に指�
 | `XRPL_API_STATE`        | Testnet 専用の給付 API 状態ファイル                    |
 | `XRPL_SETTLEMENT_STATE` | 決済ジャーナルのパス。既定値は `demo-data/escrow.json` |
 
-公開アドレス設定には `donors`（`municipality`、`npo`、`municipal-pool` ごとの `wallet` と文字列の `budget`）と `residents`（`resident-a`、`resident-b` のウォレット）を指定します。資金元には XRP と Testnet RLUSD を用意し、受取先には対応する RLUSD トラストラインを設定します。`go run ./cmd/settlement check` で取引を送信せずに設定を確認できます。
+公開アドレス設定には `donors`（`municipality`、`npo`、`municipal-pool` ごとの `wallet` と文字列の `budget`）と `residents`（`resident-a`、`resident-b` と追加した住民のウォレット）を指定します。資金元には XRP と Testnet RLUSD を用意し、受取先には対応する RLUSD トラストラインを設定します。`go run ./cmd/settlement check` で取引を送信せずに設定を確認できます。
 
 給付 API の状態と決済ジャーナルには異なるパスを指定し、再起動後も同じ組を使います。決済ジャーナルには暗号条件の秘密値が含まれるため、アクセスを制限して Git の管理対象から外してください。
 
@@ -122,7 +159,7 @@ Testnet では専用の PostgreSQL データベースを `DATABASE_URL` に指�
 
 ### `POST /demo/flood/replay`
 
-`replayFlood` が自治体の認証でデモ洪水を登録し、被害判定、24 時間の緊急支援プロジェクト、緊急支援プールからの給付枠を作成します。被害レベル 2 以上の対象者に 1 人あたり `25.00` RLUSD を予約します。ボディは不要です。
+`replayFlood` が自治体の認証でデモ洪水を登録し、被害判定、24 時間の緊急支援プロジェクト、緊急支援プールからの給付枠を作成します。被害レベル 2 以上の対象者に 1 人あたり `XRPL_FLOOD_GRANT_AMOUNT`（既定値 `25.00`）の RLUSD を予約します。ボディは不要です。
 
 初回は `201 Created`、登録済みの場合は `200 OK` で `{"disaster":{...},"project":{...}}` を返します。オブジェクトの形式は下記の災害一覧とプロジェクト一覧と同じです。自治体の認証が無効なら `401`、緊急支援プールの利用可能額で対象者全員を賄えなければ `409` です。
 

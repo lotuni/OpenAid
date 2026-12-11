@@ -132,7 +132,7 @@ func (api *API) startFloodSupport(bulletin disaster, area floodArea, projectID, 
 		ID: donationID,
 		DonationRequest: DonationRequest{
 			ProjectID: projectID, DonorID: poolID, Budget: decimal(api.sources[poolID].BudgetCents),
-			Policies: []policy{{GrantAmount: "25.00", DamageLevelFrom: &minimumDamageLevel}},
+			Policies: []policy{{GrantAmount: api.floodGrantAmount, DamageLevelFrom: &minimumDamageLevel}},
 			OpensAt:  at, ClosesAt: p.ClosesAt,
 		},
 	}

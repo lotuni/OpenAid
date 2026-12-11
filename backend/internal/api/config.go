@@ -22,6 +22,18 @@ type WalletConfig struct {
 	Residents map[string]string      `json:"residents"`
 }
 
+// SetFloodGrantAmount configures the per-resident amount for new emergency grants.
+func (api *API) SetFloodGrantAmount(amount string) error {
+	value, ok := cents(amount)
+	if !ok {
+		return fmt.Errorf("invalid emergency grant amount %q", amount)
+	}
+	api.mu.Lock()
+	defer api.mu.Unlock()
+	api.floodGrantAmount = decimal(value)
+	return nil
+}
+
 func LoadWalletConfig(path string) (WalletConfig, error) {
 	config := WalletConfig{Donors: make(map[string]DonorWallet), Residents: make(map[string]string)}
 	if path == "" {
@@ -44,7 +56,11 @@ func LoadWalletConfig(path string) (WalletConfig, error) {
 		config.Donors[id] = account
 	}
 	for _, id := range []string{"resident-a", "resident-b"} {
-		wallet := entries.Residents[id]
+		if entries.Residents[id] == "" {
+			return config, fmt.Errorf("missing Testnet recipient wallet for %s", id)
+		}
+	}
+	for id, wallet := range entries.Residents {
 		if !addresscodec.IsValidClassicAddress(wallet) {
 			return config, fmt.Errorf("invalid Testnet recipient wallet for %s", id)
 		}

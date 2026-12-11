@@ -71,7 +71,7 @@ func NewDemo(now func() time.Time, path string, profiles map[string]residents.Pr
 
 func newAPI(now func() time.Time, service settlement.Service, path string, profiles map[string]residents.Profile) (*API, error) {
 	api := &API{
-		now: now, service: service, path: path, sources: maps.Clone(demoDonors),
+		now: now, service: service, path: path, sources: maps.Clone(demoDonors), floodGrantAmount: "25.00",
 		data: snapshot{
 			Disasters: map[string]disaster{}, Projects: map[string]project{},
 			Donations: map[string]donation{}, Assessments: map[string]map[string]assessment{},

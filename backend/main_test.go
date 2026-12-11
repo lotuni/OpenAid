@@ -18,8 +18,8 @@ func TestOpenInProcessTestnet(t *testing.T) {
 	}
 	address := string(signer.GetAddress())
 	donor := fmt.Sprintf(`{"wallet":%q,"budget":"100.00"}`, address)
-	config := fmt.Sprintf(`{"donors":{"municipality":%s,"npo":%s,"municipal-pool":%s},"residents":{"resident-a":%q,"resident-b":%q}}`,
-		donor, donor, donor, address, address)
+	config := fmt.Sprintf(`{"donors":{"municipality":%s,"npo":%s,"municipal-pool":%s},"residents":{"resident-a":%q,"resident-b":%q,"resident-kawagoe-350947":%q}}`,
+		donor, donor, donor, address, address, address)
 	dir := t.TempDir()
 	configPath := filepath.Join(dir, "wallets.json")
 	if err := os.WriteFile(configPath, []byte(config), 0600); err != nil {
@@ -30,8 +30,9 @@ func TestOpenInProcessTestnet(t *testing.T) {
 	t.Setenv("XRPL_WALLET_CONFIG", configPath)
 	t.Setenv("XRPL_SETTLEMENT_SEEDS", fmt.Sprintf("[%q]", signer.Seed))
 	profiles := map[string]residents.Profile{
-		"resident-a": {ID: "resident-a", Wallet: "demo-resident-a"},
-		"resident-b": {ID: "resident-b", Wallet: "demo-resident-b"},
+		"resident-a":              {ID: "resident-a", Wallet: "demo-resident-a"},
+		"resident-b":              {ID: "resident-b", Wallet: "demo-resident-b"},
+		"resident-kawagoe-350947": {ID: "resident-kawagoe-350947", Wallet: "demo-resident-kawagoe-350947"},
 	}
 	t.Setenv("XRPL_SETTLEMENT_STATE", state)
 	if _, err := openAPI("testnet", "", profiles); err == nil {
