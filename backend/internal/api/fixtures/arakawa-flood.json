@@ -1,0 +1,13 @@
+{
+  "id": "disaster_arakawa_flood",
+  "event_id": "arakawa-demo-20261211-001",
+  "name": "荒川水系洪水",
+  "region": "東京都",
+  "observed_at": "2026-12-11T09:00:00+09:00",
+  "estimated_inundation": {
+    "min_latitude": 35.737,
+    "max_latitude": 35.740,
+    "min_longitude": 139.797,
+    "max_longitude": 139.803
+  }
+}

@@ -6,9 +6,7 @@ React.ts(CSR)
 
 ### バックエンド
 
-並列処理したい
-echo(Go)
-モノリス
+Echo (Go) のモノリス。給付 API は給付枠と予算予約を永続化し、バックグラウンドの照合処理が同じ給付枠 ID で決済を進める。デモではモック、Testnet では XRPL アダプターを同じ決済インターフェースから呼び出す。
 
 ### システム構成
 
@@ -81,7 +79,7 @@ region
 
 ```json
 {
-	"grant?",
+	"grant_amount",
 	"damage_level_from",
 	"damage_level_to",
 	"age_from",
@@ -89,6 +87,8 @@ region
 	"sex",
 }
 ```
+
+`grant_amount` は給付枠1件の金額を表す RLUSD 建ての十進文字列。
 
 `GET /projects/{project_id}/donations`
 
@@ -117,6 +117,8 @@ region
 `GET /donations/{donation_id}`
 
 寄付の詳細の取得
+
+寄付元の認証がなければ `401 Unauthorized`、寄付が存在しない場合または閲覧権限がない場合は `404 Not Found` を返す。
 
 ```json
 {
@@ -207,6 +209,8 @@ region
 `POST /accept`
 
 認証済みの被支援者が、一覧で取得した `grant_id` を指定して給付の受け取りを要求する。サーバーはその給付枠が本人に割り当てられ、受取可能であることを確認する。
+
+受取要求を保存したら `202 Accepted` と `processing` の給付枠を返す。送金確定後は `GET /me/grants` に `received` が反映される。
 
 ```json
 {
