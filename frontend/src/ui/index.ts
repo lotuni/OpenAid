@@ -21,3 +21,4 @@ export { DescriptionList } from "./DescriptionList";
 export { PolicySummary } from "./PolicySummary";
 export { TileMap, type MapTile } from "./TileMap";
 export { RowEditor, type EditorRow } from "./RowEditor";
+export { BreakdownList, type BreakdownRow } from "./BreakdownList";

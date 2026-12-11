@@ -1,15 +1,18 @@
 import { useNavigate, useParams } from "react-router";
 import type { DonationDashboard, DonationDetail } from "../../api/types";
 import { QueryBoundary } from "../../app/QueryBoundary";
+import { IS_DEMO } from "../../features/common/env";
 import { formatDateTime } from "../../features/common/model";
 import { useProject } from "../../features/disasters/useProject";
 import { BUCKET_LABELS, IN_USE_BUCKETS, summarizeDashboard } from "../../features/donations/dashboard";
 import { formatRlusd, policyFromApi, subtractRlusd, summarizePolicy } from "../../features/donations/model";
 import { hasPendingGrants, useDonation, useDonationDashboard, useProjectDonations } from "../../features/donations/queries";
 import {
+  BreakdownList,
   Button,
   Card,
   DescriptionList,
+  Icon,
   Notice,
   PageHeader,
   PolicySummary,
@@ -56,7 +59,8 @@ export function DonationDetailPage() {
   return (
     <Stack>
       <PageHeader
-        title="寄付の詳細と資金の状況"
+        demo={IS_DEMO}
+        title="寄付詳細"
         description={projectLookup.project ? projectLookup.project.name : "寄付した資金が、いまどの状態にあるかを確認できます。"}
         actions={
           <Button variant="secondary" onClick={() => navigate(-1)}>
@@ -112,7 +116,7 @@ type FundsProps = {
 function FundsCard({ detail, dashboard, dashboardError, loading, fetching, onRefresh }: FundsProps) {
   const refreshButton = (
     <Button variant="secondary" onClick={onRefresh} disabled={fetching}>
-      {fetching ? "更新中…" : "最新の集計に更新"}
+      <Icon name="refresh" size={16} /> {fetching ? "更新中…" : "更新"}
     </Button>
   );
 
@@ -165,21 +169,24 @@ function FundsCard({ detail, dashboard, dashboardError, loading, fetching, onRef
         </>
       )}
 
-      <Text variant="heading">使用中・使用済みの内訳(金額 / 給付枠の数)</Text>
-      <StatGrid>
-        {IN_USE_BUCKETS.map((b) => (
-          <Stat
-            key={b}
-            label={<StatusBadge status={b} label={BUCKET_LABELS[b]} />}
-            value={formatRlusd(dashboard.totals[b].amount)}
-            detail={`${dashboard.totals[b].count} 枠`}
-          />
-        ))}
-      </StatGrid>
-      <Notice
-        kind="info"
-        title={`返還実績: ${formatRlusd(refunded.amount)} / ${refunded.count} 枠`}
-        message="返還済みの資金は、すでに利用可能残予算に含まれています。別に加算しません。"
+      <BreakdownList
+        caption="状態別の内訳"
+        rows={[
+          ...IN_USE_BUCKETS.map((b) => ({
+            key: b,
+            label: <StatusBadge status={b} label={BUCKET_LABELS[b]} />,
+            amount: formatRlusd(dashboard.totals[b].amount),
+            count: `${dashboard.totals[b].count} 件`,
+          })),
+          {
+            key: "refunded",
+            separated: true,
+            label: <StatusBadge status="refunded" label={BUCKET_LABELS.refunded} />,
+            note: "返還実績。すでに利用可能残予算に含まれています(別に加算しません)",
+            amount: formatRlusd(refunded.amount),
+            count: `${refunded.count} 件`,
+          },
+        ]}
       />
       <Text variant="muted">
         {formatDateTime(dashboard.as_of)}(日本時間)時点の集計です。台帳で取引が確定した時刻ではありません。
