@@ -18,3 +18,4 @@ export { Chip, ChipList } from "./Chip";
 export { ToggleGroup } from "./ToggleGroup";
 export { StackedBar, type BarSegment } from "./StackedBar";
 export { DescriptionList } from "./DescriptionList";
+export { PolicySummary } from "./PolicySummary";

@@ -1,5 +1,6 @@
 import type { Policy, Sex } from "../../api/types";
 import { formatDateTime } from "../common/model";
+import { subtractMoney } from "../common/money";
 
 /** 表示・変換用の純関数(寄付)。金額は文字列のまま扱い、Number で演算しない */
 
@@ -63,15 +64,18 @@ export function policyFromApi(p: Policy): PolicyFormValue {
   };
 }
 
-/** 金額を整数のセントにする("25.5" → 2550)。Number の小数演算を避ける */
-function toCents(value: string): number {
-  const [i, f = ""] = value.split(".");
-  return Number(i) * 100 + Number((f + "00").slice(0, 2));
+/** a - b(RLUSD の十進文字列)。整数セント(BigInt)で計算する。形が不正なら "-" */
+export function subtractRlusd(a: string, b: string): string {
+  return subtractMoney(a, b) ?? "-";
 }
 
-/** a - b(RLUSD の十進文字列)。結果が負になる場合は "-" を付ける */
-export function subtractRlusd(a: string, b: string): string {
-  const c = toCents(a) - toCents(b);
-  const abs = Math.abs(c);
-  return `${c < 0 ? "-" : ""}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, "0")}`;
+/** 条件の要約(条件カード・確認画面で、項目ごとに並べる用)。指定なしも省略しない */
+export function summarizePolicy(p: PolicyFormValue): { amount: string; damage: string; age: string; sex: string } {
+  const sex = SEX_OPTIONS.find((o) => o.value === p.sex)?.label ?? "指定なし";
+  return {
+    amount: p.grantAmount ? formatRlusd(p.grantAmount) : "未入力",
+    damage: `被害レベル ${p.damageFrom || "?"}〜${p.damageTo || "?"}`,
+    age: ageText(p),
+    sex: `性別 ${sex}`,
+  };
 }
