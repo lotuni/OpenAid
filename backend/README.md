@@ -48,12 +48,12 @@ Vite の開発プロキシは `/api` を付けたまま転送します。Echo �
 
 給付 API と決済アダプターを同じプロセスで起動するには、前節の `DATABASE_URL` と住民の取り込みに加えて、以下を設定し、ホストの `backend` で `go run .` を実行します。Docker 側の `backend` を起動済みの場合は先に `docker compose stop backend` でポートを空けます。Testnet モードは `127.0.0.1:8080` で待ち受けます。
 
-| 環境変数 | 設定 |
-| --- | --- |
-| `XRPL_SETTLEMENT_MODE` | `testnet` |
-| `XRPL_SETTLEMENT_SEEDS` | 資金元の Testnet シードの JSON 配列 |
-| `XRPL_WALLET_CONFIG` | 公開アドレス設定 JSON のパス |
-| `XRPL_API_STATE` | Testnet 専用の給付 API 状態ファイル |
+| 環境変数                | 設定                                                   |
+| ----------------------- | ------------------------------------------------------ |
+| `XRPL_SETTLEMENT_MODE`  | `testnet`                                              |
+| `XRPL_SETTLEMENT_SEEDS` | 資金元の Testnet シードの JSON 配列                    |
+| `XRPL_WALLET_CONFIG`    | 公開アドレス設定 JSON のパス                           |
+| `XRPL_API_STATE`        | Testnet 専用の給付 API 状態ファイル                    |
 | `XRPL_SETTLEMENT_STATE` | 決済ジャーナルのパス。既定値は `demo-data/escrow.json` |
 
 公開アドレス設定には `donors`（`municipality`、`npo`、`municipal-pool` ごとの `wallet` と文字列の `budget`）と `residents`（`resident-a`、`resident-b` のウォレット）を指定します。資金元には XRP と Testnet RLUSD を用意し、受取先には対応する RLUSD トラストラインを設定します。`go run ./cmd/settlement check` で取引を送信せずに設定を確認できます。
@@ -63,3 +63,152 @@ Vite の開発プロキシは `/api` を付けたまま転送します。Echo �
 取消取引の有効期限が切れ、対象の台帳範囲に取引が存在しないと確認できた場合は、同じ給付枠に対して新しい取消取引を作成します。台帳で失敗が確定した場合、枠は `refund_pending` に残り、寄付元は `GET /donations/{donation_id}/transactions` の `failure_reason` で理由を確認できます。予算の予約は取消が成功確定した時点で解除します。
 
 既存の分離起動では、`XRPL_SETTLEMENT_MODE` を未設定にし、`go run ./cmd/settlement` でアダプターを起動してから、API に `XRPL_SETTLEMENT_URL=http://127.0.0.1:8090` を設定します。`XRPL_SETTLEMENT_TOKEN` を使う場合は両プロセスに同じ値を設定します。同一プロセスに移行する場合は分離起動を停止して URL を解除し、既存の状態ファイルを引き継ぎます。
+
+## 給付 API のエンドポイント
+
+以下のパスはポート 8080 に対するものです。`GET /` を除き、先頭に `/api` を付けても同じハンドラを呼び出せます。リクエストボディがある場合は `Content-Type: application/json` を指定します。日時は RFC 3339 形式、金額は RLUSD 建ての十進文字列です。リソース一覧は `{"items":[...]}` で返し、該当項目がなければ `{"items":[]}` になります。
+
+認証が必要な操作では `Authorization: Bearer <token>` を送ります。
+
+| 利用者   | トークン                                   |
+| -------- | ------------------------------------------ |
+| 被支援者 | `demo-resident-a` または `demo-resident-b` |
+| 自治体   | `demo-municipality`                        |
+| NPO      | `demo-npo`                                 |
+
+一般的なエラー応答は `{"message":"..."}` です。状態の保存などに失敗した場合は `500 Internal Server Error` を返します。寄付作成の予算不足時は、エラー応答に試算も含まれます。
+
+### `GET /`
+
+`main` 内のハンドラが `200 OK` でプレーンテキストの `Hello, Echo!` を返します。認証と入力は不要です。
+
+### `GET /me/grants`
+
+`listGrants` が認証された被支援者本人の給付枠を `200 OK` で返します。受付開始済みの枠が対象です。受取可能な枠でも受取期限に達すると、応答の状態は `expired` になります。
+
+各項目は `grant_id`、`project_id`、`project_name`、`donation_id`、`donor_name`、`amount`、`claim_deadline_at`、`status` を持ちます。公開される状態は `claimable`（受取可能）、`processing`（受取処理中）、`received`（受領済み）、`expired`（期限切れ）です。デモの緊急給付で現在の被害条件を満たさない枠は、受取処理中または受領済みの場合に表示されます。被支援者の認証が無効なら `401` です。
+
+### `POST /accept`
+
+`accept` が被支援者本人の受取要求を受け付けます。ボディに `{"grant_id":"grant_..."}` を指定します。対象が受付期間内の `claimable` 状態であれば、状態を `processing` として保存し、`202 Accepted` で給付枠オブジェクトを返します。送金の確定はバックグラウンドで照合され、結果は `GET /me/grants` で確認できます。
+
+- `400` はボディが不正、または `grant_id` が空の場合です。
+- `401` は被支援者の認証が無効な場合です。
+- `404` は枠が存在しない、他の被支援者の枠、または内部状態が `creating`・`failed` の場合です。
+- `409` は期限切れ、受付開始前、受取可能な状態にない、またはデモ緊急給付の被害条件を満たさない場合です。
+
+### `POST /demo/flood/replay`
+
+`replayFlood` が自治体の認証でデモ洪水を登録し、被害判定、24 時間の緊急支援プロジェクト、緊急支援プールからの給付枠を作成します。被害レベル 2 以上の対象者に 1 人あたり `25.00` RLUSD を予約します。ボディは不要です。
+
+初回は `201 Created`、登録済みの場合は `200 OK` で `{"disaster":{...},"project":{...}}` を返します。オブジェクトの形式は下記の災害一覧とプロジェクト一覧と同じです。自治体の認証が無効なら `401`、緊急支援プールの利用可能額で対象者全員を賄えなければ `409` です。
+
+### `GET /disasters`
+
+`listDisasters` が災害一覧を `200 OK` で返します。認証は不要です。クエリ `region` に地域を指定すると完全一致で絞り込み、省略または空文字の場合は全地域を返します。並び順は未指定です。
+
+各項目の基本フィールドは `id`、`event_id`、`name`、`region`、`observed_at` です。記録に応じて `assessment_status`（`awaiting_inundation`、`assessed`、`cancelled`）、`bulletin_url`、`flood_confirmed_through`、`inundation_source`、`inundation_download`、`inundation_observed_at`、`inundation_archive_member`、`inundation_evidence`（文字列配列）が含まれます。
+
+### `GET /disasters/{disaster_id}/projects`
+
+`listProjects` が指定した災害に紐づく受付中のプロジェクトを、`opens_at` の昇順で `200 OK` として返します。受付中の範囲は `opens_at <= 現在時刻 < closes_at` です。認証は不要です。`disaster_id` が存在しなければ `404` です。
+
+各項目は `id`、`disaster_ids`（文字列配列）、`name`、`creator_id`、`opens_at`、`closes_at` を持ちます。
+
+### `POST /projects`
+
+`createProject` が自治体の認証でプロジェクトを作成します。ボディに `disaster_ids`（既存の災害 ID を 1 件以上含む配列）、空でない `name`、`creator_id`（`municipality`）、`opens_at`、`closes_at` を指定します。開始日時は終了日時より前で、終了日時は未来である必要があります。成功すると `201 Created` で、サーバーが発行した `id` を含むプロジェクトオブジェクトを返します。
+
+- `400` は入力条件を満たさない、または災害 ID が存在しない場合です。
+- `401` は自治体の認証が無効な場合です。
+- `409` は指定した災害の浸水判定が未完了（`awaiting_inundation`）、または取り消されている（`cancelled`）場合です。
+
+### `POST /donations`
+
+`createDonation` が自治体または NPO の認証で寄付を作成し、対象者の給付枠と予算を予約します。ボディに既存の `project_id`、認証と一致する `donor_id`（`municipality` または `npo`）、`budget`、1 件以上の `policies`、`opens_at`、`closes_at` を指定します。寄付の受付期間はプロジェクトの期間内に収め、開始日時を終了日時より前、終了日時を未来に設定します。
+
+| Policy のフィールド                    | 指定方法                                                         |
+| -------------------------------------- | ---------------------------------------------------------------- |
+| `grant_amount`                         | 必須。対象者 1 人あたりの金額。                                  |
+| `damage_level_from`、`damage_level_to` | 任意。被害レベルの下限・上限。指定できる値は 0〜10 の整数。      |
+| `age_from`、`age_to`                   | 任意。年齢の下限・上限。指定できる値は 0 以上の整数。            |
+| `sex`                                  | 任意。`female` または `male`。省略または空文字で性別を問わない。 |
+
+`budget` と `grant_amount` は `0.01` 以上 `100000000.00` 以下で、小数部は最大 2 桁の文字列です。上下限は境界値を含み、両方指定するときは下限が上限以下になるように設定します。省略または `null` の境界は適用されません。年齢を問わない場合は `age_from` と `age_to` を両方省略するか、両方に `null` を指定します。
+
+対象者には、プロジェクト内の災害について被害判定の記録が必要です。ルール内の条件はすべて満たす必要があり、複数のルールや災害で該当した場合は最高額を 1 人分として採用します。以下は年齢を問わず、被害レベル 2 以上に `25.00` RLUSD を割り当てる例です。実際に送信するときは、作成済みのプロジェクト ID とその受付期間内の日時を使います。
+
+```json
+{
+  "project_id": "project_arakawa_emergency",
+  "donor_id": "municipality",
+  "budget": "100.00",
+  "policies": [
+    {
+      "grant_amount": "25.00",
+      "damage_level_from": 2
+    }
+  ],
+  "opens_at": "2026-12-11T10:00:00+09:00",
+  "closes_at": "2026-12-12T10:00:00+09:00"
+}
+```
+
+- `201 Created` は予約を保存した結果です。入力フィールドに加えて `id`、`eligible_number`（対象人数）、`planned_budget`（給付予定総額）、`donated_number`（作成直後は 0）、`used_budget`（作成直後は予約額）を返します。
+- `200 OK` はクエリに `preview=true` を指定したときの試算結果です。予約は作成せず、`id` は省略され、`used_budget` は `"0.00"` です。
+- `400` はボディ、金額、Policy、受付期間が不正な場合です。`401` は寄付元の認証が無効、`403` は `donor_id` が認証と不一致、`404` はプロジェクトが存在しない場合です。
+- `409` は給付予定総額が寄付の予算または寄付元の利用可能額を超えた場合です。試算と `message` を返します。この予算チェックはプレビューにも適用されます。
+
+### `GET /projects/{project_id}/donations`
+
+`listProjectDonations` が指定したプロジェクトの寄付を受付状態に関係なく `200 OK` で返します。認証は不要です。各項目は `id`、`project_id`、`donor_id`、`donor_name`、`opens_at`、`closes_at` を持ちます。`opens_at` の昇順で、同時刻の場合は `id` の昇順です。プロジェクトが存在しなければ `404` です。
+
+### `GET /donations/{donation_id}`
+
+`getDonation` が寄付詳細を `200 OK` で返します。自治体と NPO は自分の寄付を閲覧でき、自治体は緊急支援プール（`municipal-pool`）の寄付も閲覧できます。寄付元の認証が無効なら `401`、寄付が存在しないか閲覧権限がなければ `404` です。この権限とエラーはダッシュボードと取引一覧にも共通します。
+
+応答は寄付作成時と同じフィールドを持ちます。`eligible_number` と `planned_budget` は登録時の対象人数と給付予定総額、`donated_number` はエスクロー作成の成功が確定した枠数、`used_budget` は現在の予約分と支払済み分の合計です。作成が確定せず失敗した枠と、取消の成功が確定した枠は使用額から外れます。
+
+### `GET /donations/{donation_id}/dashboard`
+
+`donationDashboard` が指定した寄付 1 件の進捗を `200 OK` で返します。応答には `donation_id`、`project_id`、`donor_id`、`as_of`（集計時刻）、`budget`、`used_budget`、`totals` が含まれます。認証と閲覧権限のエラーは寄付詳細と同じです。
+
+`totals` は下表の 5 キーを常に持ち、それぞれ給付枠数 `count` と合計額 `amount` を返します。該当枠がない区分は `{"count":0,"amount":"0.00"}` です。資金拘束の確定前や受付開始前など、どの区分にも当てはまらない枠は集計から外れます。
+
+| 区分             | 集計する給付枠                                                   |
+| ---------------- | ---------------------------------------------------------------- |
+| `claimable`      | エスクロー作成が確定し、受付期間内で受取可能。                   |
+| `processing`     | 受取要求を受け付け、結果を確認中。                               |
+| `received`       | 受取取引の成功が確定。                                           |
+| `refund_pending` | エスクロー作成が確定した期限切れの未受領枠で、取消成功の確定前。 |
+| `refunded`       | 取消取引の成功が確定。                                           |
+
+### `GET /donations/{donation_id}/transactions`
+
+`donationTransactions` が指定した寄付の給付枠について、照合処理で記録済みの操作を `200 OK` で返します。各項目は `grant_id`、`operation`（`create`、`claim`、`refund`）、`status`（`pending`、`succeeded`、`failed`）、`tx_hash`、`escrow_owner`、`escrow_sequence` を持ちます。失敗理由がある場合は `failure_reason` も返します。
+
+認証と閲覧権限のエラーは寄付詳細と同じです。項目が存在する場合は決済サービスを照会し、取引の再送を行わずに状態と取引情報を取得します。照会機能がない、または取引情報を取得できない場合は `503 Service Unavailable` です。
+
+### `GET /donors/me/summary`
+
+`donorSummary` が認証された寄付元の予算残高と地域別集計を `200 OK` で返します。自治体の場合は自治体の資金元と緊急支援プールの 2 件、NPO の場合は NPO の資金元 1 件を返します。寄付元の認証が無効なら `401` です。
+
+各項目は `donor_id`、`available_budget`（予算から使用中の額を引いた利用可能額）、`regions` を持ちます。地域別の項目は `region`、`received_count`、`received_amount`、`refunded_count`、`refunded_amount` で、受取・取消の成功が確定した取引をそれぞれ集計し、`region` の昇順で返します。
+
+## 分離起動時の決済 API エンドポイント
+
+`go run ./cmd/settlement` で分離起動した場合、給付 API は `127.0.0.1:8090` の以下のルートを使用します。`XRPL_SETTLEMENT_TOKEN` が設定されている場合は、全ルートで `Authorization: Bearer <token>` が必要です。未指定または不一致なら `401 Unauthorized` です。同一プロセス構成では給付 API が決済サービスを直接呼び出します。決済 API の GET ルートは Go の HTTP ルーターで HEAD にも対応します。
+
+`{id}` は給付枠の `grant_id` です。各操作は給付枠 ID と操作名をキーに記録されます。同じ要求の再試行では記録済みの操作を照合します。取消については、期限切れの取引が台帳に存在しないと確認した場合に限り、再試行で代替取引を作成することがあります。
+
+各ルートの正常応答は `200 OK` の JSON で、`escrow`（`owner` と `sequence`）、操作の `tx_hash`、`status`、`failure_reason` を返します。`status` は `pending`（確定待ち）、`succeeded`（成功確定）、`failed`（失敗確定）のいずれかで、失敗理由がなければ `failure_reason` は空文字です。HTTP エラー本文はプレーンテキストです。決済サービスや台帳への接続などで一時的なエラーが起きた場合は `503 Service Unavailable` を返します。
+
+| メソッドとパス                            | 呼び出す関数   | 入力と動作                                                                                                                                            | 主なエラー                                                                                                                           |
+| ----------------------------------------- | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `PUT /v1/grants/{id}/create`              | `CreateEscrow` | JSON に `grant_id`、`funding_wallet`、`recipient_wallet`、`amount_rlusd`、`claim_deadline_at` を指定。資金元から受取先へのエスクローを作成する。      | `400` は不正なボディや給付条件。`409` は同じ ID に登録済みの条件と異なる、または操作を開始できない場合。                             |
+| `PUT /v1/grants/{id}/claim`               | `ClaimEscrow`  | ボディ不要。作成成功が確定したエスクローの受取取引を、受取期限より前に開始する。                                                                      | `404` は給付枠が未登録。`409` は作成未確定、期限切れ、取消操作があるなど、受取を開始できない場合。                                   |
+| `PUT /v1/grants/{id}/refund`              | `RefundEscrow` | ボディ不要。作成成功が確定した未受領のエスクローを、確定台帳の終了時刻が受取期限を過ぎた後に取り消す。                                                | `404` は給付枠が未登録。`409` は作成未確定、確定台帳の終了時刻が期限以下、受取の確定待ちまたは成功済みなど、取消を開始できない場合。 |
+| `GET /v1/grants/{id}/{operation}`         | `Lookup`       | ボディ不要。`operation` に `create`、`claim`、`refund` のいずれかを指定して記録済みの操作を照合する。必要に応じて既存の署名済み取引を台帳に再送する。 | `404` は未記録の操作または未対応の操作名。                                                                                           |
+| `GET /v1/grants/{id}/{operation}/inspect` | `Inspect`      | ボディ不要。`Lookup` と同じ操作名を使用する。取引を再送せずに照合し、対応する操作では `X-Settlement-Inspection: true` ヘッダーを返す。                | `404` は未記録の操作または未対応の操作名。`501` は決済サービスが `Inspect` を提供しない場合。                                        |
+
+`create` のボディは最大 8192 バイトの JSON オブジェクト 1 個です。未知のフィールドは拒否され、`grant_id` はパスの ID と一致する必要があります。Testnet アダプターは、登録済みの署名用資金元、有効な受取先の XRPL クラシックアドレス、互いに異なる資金元と受取先、正の十進文字列の金額、未来かつ台帳で表現できる受取期限を要求します。金額の整数部は最大 16 桁、小数部は最大 2 桁です。整数部が 0 の場合を除き、先頭に 0 は付けられません。
