@@ -7,7 +7,9 @@ OpenAidは、洪水の浸水範囲と合成住民の住宅位置を照合し、�
 
 ## Demo Video
 
-[video]
+<video src="assets/1797000153591.mp4" controls preload="metadata" width="720"></video>
+
+[![OpenAidのデモ動画を開く（MP4）](assets/openaid-donation-dashboard.png)](assets/1797000153591.mp4)
 
 ## Quick Start
 
