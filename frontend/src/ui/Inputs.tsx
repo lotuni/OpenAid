@@ -12,6 +12,25 @@ export function TextInput({ value, onChange, placeholder, name }: TextInputProps
   return <input className={styles.input} type="text" name={name} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} />;
 }
 
+type NumberInputProps = { value: string; onChange: (v: string) => void; min?: number; max?: number; name?: string; placeholder?: string };
+
+/** 数値の入力。値は文字列のまま扱う(空文字 = 未入力) */
+export function NumberInput({ value, onChange, min, max, name, placeholder }: NumberInputProps) {
+  return (
+    <input
+      className={styles.input}
+      type="number"
+      inputMode="numeric"
+      name={name}
+      value={value}
+      min={min}
+      max={max}
+      placeholder={placeholder}
+      onChange={(e) => onChange(e.target.value)}
+    />
+  );
+}
+
 type DateTimeInputProps = { value: string; onChange: (v: string) => void; name?: string };
 
 /** 日時の入力。値は "YYYY-MM-DDTHH:mm"(タイムゾーンなし) */

@@ -31,6 +31,7 @@ export const VIEWS: ViewDef[] = [
       { label: "災害一覧", path: "/admin/disasters" },
       { label: "プロジェクト一覧", path: "/admin/projects" },
       { label: "プロジェクト作成", path: "/admin/projects/new" },
+      { label: "寄付募集一覧", path: "/donor/projects" },
     ],
   },
   {
@@ -39,7 +40,7 @@ export const VIEWS: ViewDef[] = [
     description: "募集中のプロジェクトに寄付を作成する",
     home: "/donor/projects",
     donorId: "npo",
-    nav: [],
+    nav: [{ label: "寄付募集一覧", path: "/donor/projects" }],
   },
   {
     kind: "resident",
