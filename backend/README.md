@@ -11,23 +11,34 @@ curl -fsS http://127.0.0.1:8080/
 
 API はホストの `127.0.0.1:8080`、PostgreSQL は `127.0.0.1:5432` で利用できます。ホスト側のポートは `BACKEND_PORT` と `POSTGRES_PORT` で変更できます。住民と郵便番号のデータは `postgres-data`、給付状態とモック決済の状態は `backend-data` に永続化します。PostgreSQL の Compose 設定はローカル実演用です。
 
-### 郵便番号から居住エリアを登録
+### 住民と住宅の座標を登録
 
-[HeartRails Geo API](https://geoapi.heartrails.com/api.html#postal) の `searchByPostal` に郵便番号を渡し、町域名と代表点の緯度・経度を取得します。対応する町域・代表点は PostgreSQL の `postal_areas` に、住民 ID・郵便番号・年齢・性別・受取ウォレットは `residents` に保存します。API は起動時に取り込んだデータを読み込みます。
+[HeartRails Geo API](https://geoapi.heartrails.com/api.html#postal) の `searchByPostal` で町域名と代表点を取得し、PostgreSQL の `postal_areas` に保存します。住民 ID・郵便番号・年齢・性別・受取ウォレットは `residents` に、住宅の座標は住民 ID に紐づく `resident_homes` に保存します。API は起動時に PostgreSQL から読み込みます。
 
-郵便番号で特定できる位置の粒度は町域です。API が同じ町域について複数の代表点を返した場合、すべて浸水範囲内なら被害レベル 2、すべて範囲外ならレベル 0 と判定します。内外が混在する場合は給付対象から保留し、判定記録に `LocationUncertain` を残します。郵便番号が複数の町域に対応する場合や代表点が見つからない場合、取り込みはエラーになります。
+給付判定には、住宅ごとに登録した座標（`home.latitude`、`home.longitude`）と浸水 GeoJSON を使います。住宅が浸水範囲の内側にあれば被害レベル 2 となり、給付条件の審査対象になります。範囲外、境界上、位置未登録の住宅は給付枠を作成しません。郵便番号の代表点は町域情報として保存します。既存の町域単位の判定記録も、新しい給付枠の作成には使用しません。
 
-デモ住民は `demo-residents.json` に郵便番号で定義しています。荒川水系の洪水再生は、川越市下老袋（350-0848）の住民Aと鴨田（350-0844）の住民Bで判定が分かれる構成です。初回取り込みには HeartRails Geo API への接続が必要です。外部 API に送る住民データは郵便番号だけです。
+`demo-residents.json` の架空住宅A・Bは、どちらも川越市鴨田（350-0844）です。2019年の荒川水系の浸水 GeoJSON を再生すると、約44 m離れた住宅Aは範囲内、住宅Bは範囲外となり、Aだけに緊急支援枠が作られます。初回取り込みには HeartRails Geo API への接続が必要です。外部 API に送る住民データは郵便番号だけです。
 
 出典：「位置参照情報ダウンロードサービス」（国土交通省）を加工して作成
 
-登録内容を更新する場合は、同形式の JSON を用意します。住民 ID が既存なら上書きします。デモ認証トークンは `demo-<住民ID>` です。
+登録内容を更新する場合は、同形式の JSON を用意します。住民 ID が既存なら上書きし、`home` を省略した住民の住宅座標は削除します。デモ認証トークンは `demo-<住民ID>` です。
 
 ```sh
 docker compose run --rm -v "$PWD/residents.json:/input/residents.json:ro" \
   resident-import resident-import -file /input/residents.json
 docker compose restart backend
 ```
+
+以前のデモを実行済みの環境で、新しい住宅座標による判定を確認するには、別の Compose プロジェクトで起動します。再生済みの災害は、重複給付を防ぐため再判定せず既存の結果を返します。
+
+```sh
+BACKEND_PORT=18084 POSTGRES_PORT=15434 docker compose -p xrpl-house-demo up --build -d
+curl -fsS -X POST -H 'Authorization: Bearer demo-municipality' http://127.0.0.1:18084/demo/flood/replay
+curl -fsS -H 'Authorization: Bearer demo-resident-a' http://127.0.0.1:18084/me/grants
+curl -fsS -H 'Authorization: Bearer demo-resident-b' http://127.0.0.1:18084/me/grants
+```
+
+資金拘束のモック照合後、Aの一覧には `claimable` の枠が1件表示され、Bの一覧は空です。
 
 #### ホストから Go を実行する場合
 
@@ -136,7 +147,7 @@ Vite の開発プロキシは `/api` を付けたまま転送します。Echo �
 
 `budget` と `grant_amount` は `0.01` 以上 `100000000.00` 以下で、小数部は最大 2 桁の文字列です。上下限は境界値を含み、両方指定するときは下限が上限以下になるように設定します。省略または `null` の境界は適用されません。年齢を問わない場合は `age_from` と `age_to` を両方省略するか、両方に `null` を指定します。
 
-対象者には、プロジェクト内の災害について被害判定の記録が必要です。ルール内の条件はすべて満たす必要があり、複数のルールや災害で該当した場合は最高額を 1 人分として採用します。以下は年齢を問わず、被害レベル 2 以上に `25.00` RLUSD を割り当てる例です。実際に送信するときは、作成済みのプロジェクト ID とその受付期間内の日時を使います。
+対象者には、プロジェクト内の災害で住宅が浸水範囲に入っているという判定記録が必要です。ルール内の条件はすべて満たす必要があり、複数のルールや災害で該当した場合は最高額を 1 人分として採用します。以下は年齢を問わず、被害レベル 2 以上に `25.00` RLUSD を割り当てる例です。実際に送信するときは、作成済みのプロジェクト ID とその受付期間内の日時を使います。
 
 ```json
 {

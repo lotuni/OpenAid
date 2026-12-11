@@ -95,8 +95,8 @@ func TestFloodFeedWaitsForMatchingInundationAcrossRestart(t *testing.T) {
 		DisasterID: d.ID, ForecastAreaCode: d.EventID, BulletinReportedAt: at.AddDate(0, 0, -1),
 		SourceURL: "https://www.gsi.go.jp/BOUSAI/example.html",
 		GeoJSON: json.RawMessage(`{"type":"FeatureCollection","features":[{"type":"Feature","geometry":{
-			"type":"Polygon","coordinates":[[[139.520,35.943],[139.522,35.943],[139.522,35.945],
-			[139.520,35.945],[139.520,35.943]]]}}]}`),
+			"type":"Polygon","coordinates":[[[139.520,35.9438],[139.522,35.9438],[139.522,35.945],
+			[139.520,35.945],[139.520,35.9438]]]}}]}`),
 	}
 	writeInput := func(in inundationFile) {
 		t.Helper()

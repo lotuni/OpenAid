@@ -42,8 +42,8 @@ func TestGSICatalogOnlyAssessesUnambiguousFlood(t *testing.T) {
 	const match = "大雨による浸水推定図「荒川水系 入間川」　令和8年8月20日2時時点（8月21日公開）"
 	const equivalentForecastArea = "830304006403"
 	const geometry = `{"type":"FeatureCollection","features":[{"type":"Feature","geometry":{
-		"type":"Polygon","coordinates":[[[139.520,35.943],[139.522,35.943],[139.522,35.945],
-		[139.520,35.945],[139.520,35.943]]]}}]}`
+		"type":"Polygon","coordinates":[[[139.520,35.9438],[139.522,35.9438],[139.522,35.945],
+		[139.520,35.945],[139.520,35.9438]]]}}]}`
 	for _, test := range []struct {
 		name          string
 		captions      [][2]string

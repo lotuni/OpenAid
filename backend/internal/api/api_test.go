@@ -60,8 +60,8 @@ func TestDonationDamageLevelRange(t *testing.T) {
 		status   int
 		eligible int
 	}{
-		{"full range", &zero, &ten, 200, 2},
-		{"zero only", nil, &zero, 200, 1},
+		{"full range", &zero, &ten, 200, 1},
+		{"zero only", nil, &zero, 200, 0},
 		{"ten only", &ten, nil, 200, 0},
 		{"negative lower bound", &below, nil, 400, 0},
 		{"lower bound above ten", &above, nil, 400, 0},

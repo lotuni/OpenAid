@@ -14,6 +14,10 @@ func TestDonationDashboard(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// Two residents share an inundated home so the dashboard can cover claim and refund in one donation.
+	second := api.residents["resident-b"]
+	second.Home = api.residents["resident-a"].Home
+	api.residents[second.ID] = second
 	request(t, api, "POST", "/demo/flood/replay", municipalityID, nil, 201)
 	opensAt, closesAt := at.Add(time.Minute), at.Add(2*time.Minute)
 	fund := readJSON[donationDetail](t, request(t, api, "POST", "/donations", npoID, DonationRequest{

@@ -1,6 +1,7 @@
 package residents
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -37,6 +38,27 @@ func (p Point) valid() bool {
 		(p.Latitude != 0 || p.Longitude != 0)
 }
 
+func (p *Point) UnmarshalJSON(data []byte) error {
+	var input struct {
+		Latitude  *float64 `json:"latitude"`
+		Longitude *float64 `json:"longitude"`
+	}
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.DisallowUnknownFields()
+	if err := decoder.Decode(&input); err != nil {
+		return err
+	}
+	if input.Latitude == nil || input.Longitude == nil {
+		return errors.New("home requires latitude and longitude")
+	}
+	point := Point{Latitude: *input.Latitude, Longitude: *input.Longitude}
+	if !point.valid() {
+		return errors.New("home coordinates are invalid")
+	}
+	*p = point
+	return nil
+}
+
 func ReadProfiles(input io.Reader) ([]Profile, error) {
 	var profiles []Profile
 	decoder := json.NewDecoder(input)
@@ -55,7 +77,7 @@ func ReadProfiles(input io.Reader) ([]Profile, error) {
 		p := &profiles[i]
 		if !residentID.MatchString(p.ID) || seen[p.ID] || !postalCode.MatchString(p.PostalCode) ||
 			strings.TrimSpace(p.Wallet) == "" || p.Age < 0 || p.Age > 150 ||
-			(p.Sex != "female" && p.Sex != "male") || p.Address != "" || len(p.Points) != 0 {
+			(p.Sex != "female" && p.Sex != "male") || p.Address != "" {
 			return nil, fmt.Errorf("invalid or duplicate resident at row %d", i+1)
 		}
 		p.PostalCode = strings.ReplaceAll(p.PostalCode, "-", "")

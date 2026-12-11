@@ -14,6 +14,7 @@ const (
 	emergencyFloodDisasterID = "disaster_arakawa_flood"
 	emergencyFloodProjectID  = "project_arakawa_emergency"
 	emergencyMinimumDamage   = 2
+	residencePrecision       = "residence"
 )
 
 // ineligibleEmergencyGrant checks allocations persisted before the flood
@@ -57,7 +58,7 @@ type assessment struct {
 	Latitude          float64     `json:",omitempty"` // Legacy point-based assessments.
 	Longitude         float64     `json:",omitempty"` // Legacy point-based assessments.
 	EstimatedBounds   *inundation `json:",omitempty"` // Legacy rectangle-based assessments.
-	InundationFeature int         `json:",omitempty"` // First covered representative point's feature.
+	InundationFeature int         `json:",omitempty"` // One-based index of a feature containing the home.
 	EventID           string
 	ObservedAt        time.Time
 	AssessedAt        time.Time
@@ -95,20 +96,14 @@ func (api *API) replayFlood(c echo.Context) error {
 }
 
 func assessResidence(person resident, area floodArea) assessment {
-	result := assessment{Address: person.Address, PostalCode: person.PostalCode, LocationPrecision: "postal_area"}
-	if len(person.Points) == 0 {
+	result := assessment{Address: person.Address, PostalCode: person.PostalCode}
+	if person.Home == nil {
 		result.LocationUncertain = true
 		return result
 	}
-	first := person.Points[0]
-	feature := area.featureAt(position{first.Longitude, first.Latitude})
-	for _, point := range person.Points[1:] {
-		covered := area.featureAt(position{point.Longitude, point.Latitude}) != 0
-		if covered != (feature != 0) {
-			result.LocationUncertain = true
-			return result
-		}
-	}
+	result.LocationPrecision = residencePrecision
+	feature, boundary := area.featureAt(position{person.Home.Longitude, person.Home.Latitude})
+	result.LocationUncertain = boundary
 	if feature != 0 {
 		result.InundationFeature = feature
 		result.DamageLevel = emergencyMinimumDamage

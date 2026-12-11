@@ -12,7 +12,7 @@ import (
 )
 
 func main() {
-	input := flag.String("file", "demo-residents.json", "JSON file with resident IDs and postal codes")
+	input := flag.String("file", "demo-residents.json", "JSON file with resident IDs, postal codes, and optional home coordinates")
 	ifEmpty := flag.Bool("if-empty", false, "seed only an empty resident table")
 	flag.Parse()
 	if err := run(*input, *ifEmpty); err != nil {

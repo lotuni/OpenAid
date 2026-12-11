@@ -189,31 +189,33 @@ func validRing(ring []position) bool {
 	return area != 0
 }
 
-// featureAt returns the one-based position of the first covering feature,
-// or zero if the home is outside the estimated inundation area.
-func (area floodArea) featureAt(home position) int {
+// featureAt returns the one-based index of a feature that strictly contains
+// the home. A point on a boundary alone needs review before it can qualify.
+func (area floodArea) featureAt(home position) (featureIndex int, boundary bool) {
 	for i, feature := range area {
 		for _, shape := range feature {
-			if shape.covers(home) {
-				return i + 1
+			inside, edge := shape.contains(home)
+			if inside {
+				return i + 1, false
 			}
+			boundary = boundary || edge
 		}
 	}
-	return 0
+	return 0, boundary
 }
 
-func (shape polygon) covers(home position) bool {
-	inside, boundary := ringContains(shape[0], home)
+func (shape polygon) contains(home position) (inside, boundary bool) {
+	inside, boundary = ringContains(shape[0], home)
 	if boundary || !inside {
-		return boundary
+		return false, boundary
 	}
 	for _, hole := range shape[1:] {
-		inside, boundary := ringContains(hole, home)
-		if boundary || inside {
-			return boundary
+		insideHole, edge := ringContains(hole, home)
+		if edge || insideHole {
+			return false, edge
 		}
 	}
-	return true
+	return true, false
 }
 
 func ringContains(ring []position, point position) (inside, boundary bool) {

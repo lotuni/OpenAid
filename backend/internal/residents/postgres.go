@@ -17,13 +17,13 @@ type Point struct {
 }
 
 type Profile struct {
-	ID         string  `json:"id"`
-	PostalCode string  `json:"postal_code"`
-	Address    string  `json:"address"`
-	Wallet     string  `json:"wallet"`
-	Age        int     `json:"age"`
-	Sex        string  `json:"sex"`
-	Points     []Point `json:"points"`
+	ID         string `json:"id"`
+	PostalCode string `json:"postal_code"`
+	Address    string `json:"address"`
+	Wallet     string `json:"wallet"`
+	Age        int    `json:"age"`
+	Sex        string `json:"sex"`
+	Home       *Point `json:"home,omitempty"`
 }
 
 type Area struct {
@@ -61,8 +61,9 @@ func LoadFromEnvironment(ctx context.Context) (map[string]Profile, error) {
 
 func Load(ctx context.Context, db *sql.DB) (map[string]Profile, error) {
 	rows, err := db.QueryContext(ctx, `
-		SELECT r.id, r.postal_code, a.address, r.wallet, r.age, r.sex, a.points
-		FROM residents r JOIN postal_areas a USING (postal_code)`)
+		SELECT r.id, r.postal_code, a.address, r.wallet, r.age, r.sex, h.latitude, h.longitude
+		FROM residents r JOIN postal_areas a USING (postal_code)
+		LEFT JOIN resident_homes h ON h.resident_id = r.id`)
 	if err != nil {
 		return nil, fmt.Errorf("read PostgreSQL residents (run resident-import first): %w", err)
 	}
@@ -71,17 +72,12 @@ func Load(ctx context.Context, db *sql.DB) (map[string]Profile, error) {
 	residents := make(map[string]Profile)
 	for rows.Next() {
 		var p Profile
-		var points []byte
-		if err := rows.Scan(&p.ID, &p.PostalCode, &p.Address, &p.Wallet, &p.Age, &p.Sex, &points); err != nil {
+		var lat, lon sql.NullFloat64
+		if err := rows.Scan(&p.ID, &p.PostalCode, &p.Address, &p.Wallet, &p.Age, &p.Sex, &lat, &lon); err != nil {
 			return nil, err
 		}
-		if err := json.Unmarshal(points, &p.Points); err != nil || len(p.Points) == 0 {
-			return nil, fmt.Errorf("invalid representative points for postal code %s", p.PostalCode)
-		}
-		for _, point := range p.Points {
-			if !point.valid() {
-				return nil, fmt.Errorf("invalid representative point for postal code %s", p.PostalCode)
-			}
+		if lat.Valid && lon.Valid {
+			p.Home = &Point{Latitude: lat.Float64, Longitude: lon.Float64}
 		}
 		residents[p.ID] = p
 	}
@@ -100,6 +96,12 @@ CREATE TABLE IF NOT EXISTS residents (
     wallet text NOT NULL CHECK (wallet <> ''),
     age integer NOT NULL CHECK (age BETWEEN 0 AND 150),
     sex text NOT NULL CHECK (sex IN ('female', 'male'))
+);
+CREATE TABLE IF NOT EXISTS resident_homes (
+    resident_id text PRIMARY KEY REFERENCES residents(id) ON DELETE CASCADE,
+    latitude double precision NOT NULL CHECK (latitude BETWEEN -90 AND 90),
+    longitude double precision NOT NULL CHECK (longitude BETWEEN -180 AND 180),
+    CHECK (latitude <> 0 OR longitude <> 0)
 );`
 
 func Save(ctx context.Context, db *sql.DB, profiles []Profile, areas map[string]Area, ifEmpty bool) error {
@@ -141,6 +143,18 @@ func Save(ctx context.Context, db *sql.DB, profiles []Profile, areas map[string]
 			ON CONFLICT (id) DO UPDATE SET postal_code = EXCLUDED.postal_code, wallet = EXCLUDED.wallet,
 				age = EXCLUDED.age, sex = EXCLUDED.sex`, p.ID, p.PostalCode, p.Wallet, p.Age, p.Sex); err != nil {
 			return fmt.Errorf("save resident %s: %w", p.ID, err)
+		}
+		if p.Home == nil {
+			if _, err := tx.ExecContext(ctx, "DELETE FROM resident_homes WHERE resident_id = $1", p.ID); err != nil {
+				return fmt.Errorf("clear home for resident %s: %w", p.ID, err)
+			}
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO resident_homes (resident_id, latitude, longitude) VALUES ($1, $2, $3)
+			ON CONFLICT (resident_id) DO UPDATE SET latitude = EXCLUDED.latitude, longitude = EXCLUDED.longitude`,
+			p.ID, p.Home.Latitude, p.Home.Longitude); err != nil {
+			return fmt.Errorf("save home for resident %s: %w", p.ID, err)
 		}
 	}
 	return tx.Commit()

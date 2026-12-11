@@ -58,3 +58,28 @@ func TestResolvePostalCode(t *testing.T) {
 		})
 	}
 }
+
+func TestReadProfilesHomeCoordinates(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		home  string
+		valid bool
+	}{
+		{"missing home", "", true},
+		{"valid", `,"home":{"latitude":35,"longitude":139}`, true},
+		{"missing longitude", `,"home":{"latitude":35}`, false},
+		{"out of range", `,"home":{"latitude":91,"longitude":139}`, false},
+		{"unexpected field", `,"home":{"latitude":35,"longitude":139,"accuracy":5}`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const profile = `[{"id":"resident-a","postal_code":"3500844","wallet":"demo-resident-a","age":42,"sex":"female"`
+			profiles, err := ReadProfiles(strings.NewReader(profile + tc.home + `}]`))
+			if (err == nil) != tc.valid {
+				t.Fatalf("ReadProfiles returned %v, want valid=%v", err, tc.valid)
+			}
+			if tc.valid && (profiles[0].Home != nil) != (tc.home != "") {
+				t.Fatalf("unexpected stored home: %+v", profiles[0].Home)
+			}
+		})
+	}
+}

@@ -65,10 +65,13 @@ func TestEmergencyEscrowUsesFloodBulletinAndInundationPolygon(t *testing.T) {
 		t.Fatalf("expected the archived Iruma bulletin, got %+v", event)
 	}
 	assessments := a.data.Assessments[emergencyFloodDisasterID]
-	if got := assessments["resident-a"]; got.DamageLevel != emergencyMinimumDamage || got.InundationFeature != 418 {
+	if got := assessments["resident-a"]; got.DamageLevel != emergencyMinimumDamage || got.InundationFeature != 418 || got.LocationPrecision != residencePrecision {
 		t.Fatalf("resident A should match the GSI inundation feature: %+v", got)
 	}
-	// Resident B is in a hole of the same polygon, within its outer ring.
+	// The nearby houses share a postal code, but B is outside the inundation estimate.
+	if assessments["resident-a"].PostalCode == "" || assessments["resident-a"].PostalCode != assessments["resident-b"].PostalCode {
+		t.Fatal("the two demo houses must have the same postal code")
+	}
 	if got := assessments["resident-b"]; got.DamageLevel != 0 || got.InundationFeature != 0 {
 		t.Fatalf("resident B should be excluded by the GeoJSON hole: %+v", got)
 	}
@@ -97,7 +100,7 @@ func TestDonationEscrowRequiresAllConfiguredEligibilityConditions(t *testing.T) 
 		{"at-maximum-age", 2, 50, "female"},
 	} {
 		a.residents[person.id] = resident{ID: person.id, Wallet: "demo-" + person.id, Age: person.age, Sex: person.sex}
-		a.data.Assessments[disasterID][person.id] = assessment{DamageLevel: person.damage}
+		a.data.Assessments[disasterID][person.id] = assessment{DamageLevel: person.damage, LocationPrecision: residencePrecision, InundationFeature: 418}
 	}
 	at := a.now()
 	p := readJSON[project](t, request(t, a, http.MethodPost, "/projects", municipalityID, project{

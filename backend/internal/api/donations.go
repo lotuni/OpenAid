@@ -134,7 +134,8 @@ func (api *API) plan(data snapshot, p project, policies []policy) []assignment {
 		var region string
 		for _, disasterID := range p.DisasterIDs {
 			damage, assessed := data.Assessments[disasterID][id]
-			if !assessed || damage.LocationUncertain {
+			if !assessed || damage.LocationUncertain ||
+				damage.LocationPrecision != residencePrecision || damage.InundationFeature == 0 {
 				continue
 			}
 			for _, rule := range policies {
