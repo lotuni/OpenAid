@@ -27,6 +27,12 @@
   --color-danger-soft: #fdecea;
   --color-focus: #2563eb;
 
+  /* サイドバー(濃紺) */
+  --color-sidebar: #13263f;
+  --color-sidebar-text: #d6e0ee;
+  --color-sidebar-active: #2a9d8f;
+  --color-demo: #2a9d8f;
+
   /* 給付・集計の状態 */
   --color-status-claimable: #1e3a5f;
   --color-status-claimable-bg: #e3ebf5;

@@ -1,0 +1,23 @@
+.wrap { display: flex; flex-direction: column; gap: var(--space-3); min-width: 0; }
+.legend { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-4); font-size: var(--font-size-sm); }
+.legendItem { display: inline-flex; align-items: center; gap: var(--space-1); }
+.swatch { width: 14px; height: 14px; border-radius: 3px; border: 1px solid var(--color-border-strong); display: inline-block; }
+.grid { display: grid; gap: 3px; width: 100%; max-width: 520px; }
+.tile {
+  aspect-ratio: 1; min-width: 0; min-height: 28px; padding: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  border: 1px solid var(--color-border); border-radius: 4px;
+  font: inherit; font-size: 0.62rem; line-height: 1.1; cursor: pointer; color: var(--color-text);
+}
+.tile:hover { outline: 2px solid var(--color-secondary); outline-offset: -2px; }
+.short { white-space: nowrap; overflow: hidden; text-overflow: clip; max-width: 100%; }
+.badge { font-weight: 700; font-size: 0.7rem; }
+.l0 { background: var(--color-scale-0); }
+.l1 { background: var(--color-scale-1); }
+.l2 { background: var(--color-scale-2); color: #fff; }
+.l3 { background: var(--color-scale-3); color: #fff; }
+.lunknown { background: repeating-linear-gradient(45deg, #f3f4f6 0 4px, #c4cbd4 4px 6px); }
+.selected { border: 3px solid var(--color-accent); box-shadow: 0 0 0 2px var(--color-text); z-index: 1; }
+@media (max-width: 480px) {
+  .tile { font-size: 0.5rem; }
+}

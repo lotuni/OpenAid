@@ -1,26 +1,65 @@
-.root { min-height: 100vh; }
-.header { background: var(--color-primary); color: var(--color-primary-text); }
-.inner {
-  max-width: var(--container-width); margin: 0 auto;
-  display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap;
-  padding: var(--space-3) var(--space-4);
+.root { min-height: 100vh; display: grid; grid-template-columns: 240px minmax(0, 1fr); }
+
+/* ---- サイドバー(広い画面) ---- */
+.sidebar {
+  position: sticky; top: 0; height: 100vh;
+  display: flex; flex-direction: column; gap: var(--space-6);
+  padding: var(--space-6) var(--space-3);
+  background: var(--color-sidebar); color: var(--color-sidebar-text);
 }
-.brand { display: flex; align-items: center; gap: var(--space-3); min-width: 0; }
-.logo { font-size: 1.5rem; color: var(--color-secondary); }
-.title { display: block; font-size: var(--font-size-lg); letter-spacing: 0.02em; }
-.subtitle { display: block; font-size: var(--font-size-sm); opacity: 0.85; }
-.actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
-.nav { background: var(--color-surface); border-bottom: 1px solid var(--color-border); }
-.navInner {
-  max-width: var(--container-width); margin: 0 auto; padding: 0 var(--space-4);
-  display: flex; gap: var(--space-1); flex-wrap: wrap;
+.brand { display: flex; flex-direction: column; padding: 0 var(--space-3); }
+.title { font-size: 1.5rem; font-weight: 800; letter-spacing: 0.01em; color: #fff; }
+.tagline { font-size: 0.75rem; opacity: 0.75; line-height: 1.4; }
+.navList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.navItem {
+  width: 100%; min-height: var(--control-height);
+  display: flex; align-items: center; gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border: none; border-radius: var(--radius);
+  background: transparent; color: inherit; font: inherit; font-weight: 600; text-align: left; cursor: pointer;
 }
+.navItem:hover { background: rgba(255, 255, 255, 0.08); }
+.navActive { background: var(--color-sidebar-active); color: #fff; }
+.sideFooter { margin-top: auto; display: flex; flex-direction: column; gap: var(--space-3); padding: 0 var(--space-3); }
+.user { display: flex; align-items: center; gap: var(--space-2); font-size: var(--font-size-sm); }
+
+/* ---- 上部バー(狭い画面・被支援者) ---- */
+.topbar, .mobileMenu { display: none; }
+.topbar {
+  position: sticky; top: 0; z-index: 10;
+  align-items: center; justify-content: space-between;
+  padding: var(--space-2) var(--space-4);
+  background: var(--color-surface); border-bottom: 1px solid var(--color-border);
+}
+.topTitle { font-size: var(--font-size-lg); font-weight: 800; color: var(--color-primary); }
+.menuButton {
+  min-width: var(--control-height); min-height: var(--control-height);
+  display: inline-flex; align-items: center; justify-content: center;
+  border: none; background: transparent; color: var(--color-primary); cursor: pointer; border-radius: var(--radius);
+}
+.mobileMenu {
+  flex-direction: column; gap: var(--space-3);
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  background: var(--color-sidebar); color: var(--color-sidebar-text);
+}
+.mobileUser { font-size: var(--font-size-sm); }
+.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
 .main {
-  max-width: var(--container-width); margin: 0 auto;
-  padding: var(--space-6) var(--space-4) var(--space-8);
+  min-width: 0; width: 100%; max-width: var(--container-width); margin: 0 auto;
+  padding: var(--space-6) var(--space-6) var(--space-8);
   display: flex; flex-direction: column; gap: var(--space-5);
-  min-width: 0;
 }
-@media (max-width: 480px) {
+
+@media (max-width: 860px) {
+  .root { grid-template-columns: minmax(0, 1fr); }
+  .sidebar { display: none; }
+  .topbar { display: flex; }
+  .mobileMenu { display: flex; }
   .main { padding: var(--space-4) var(--space-3) var(--space-8); }
 }
+.mobileOnly { grid-template-columns: minmax(0, 1fr); }
+.mobileOnly .sidebar { display: none; }
+.mobileOnly .topbar { display: flex; }
+.mobileOnly .mobileMenu { display: flex; }
+.mobileOnly .main { max-width: 560px; padding: var(--space-4) var(--space-3) var(--space-8); }
