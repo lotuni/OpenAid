@@ -25,3 +25,7 @@ docker compose exec frontend sh  # 起動中コンテナに入る
 ## API とモック
 
 API の型・クライアント・モック(MSW)の説明、初期データ、決定事項は [docs/api-mock.md](./docs/api-mock.md) を参照。
+
+## 画面選択とガード
+
+`/login` の画面選択(認証は再現しない)とガードの説明は [docs/view-select.md](./docs/view-select.md) を参照。

@@ -1,0 +1,51 @@
+/**
+ * 画面の種類(AGENTS.md ステップ 3)。
+ * 認証・ログインは再現しない。/login では「どの画面を使うか」を選ぶだけ。
+ * ID は API の creator_id / donor_id にそのまま使う(DESIGN.md の例と同じ ID)。
+ */
+export type ViewKind = "admin" | "donor" | "resident";
+
+export type ViewDef = {
+  kind: ViewKind;
+  label: string;
+  description: string;
+  /** 選んだあとに開く画面 */
+  home: string;
+  /** POST /projects の creator_id(管理者のみ) */
+  creatorId?: string;
+  /** POST /donations の donor_id(管理者は自治体緊急支援プールとして寄付する) */
+  donorId?: string;
+};
+
+export const VIEWS: ViewDef[] = [
+  {
+    kind: "admin",
+    label: "管理者(自治体)",
+    description: "プロジェクトを作成する。寄付もできる(自治体緊急支援プールとして)",
+    home: "/admin/disasters",
+    creatorId: "municipality",
+    donorId: "municipal-pool",
+  },
+  {
+    kind: "donor",
+    label: "ドナー(NPO)",
+    description: "募集中のプロジェクトに寄付を作成する",
+    home: "/donor/projects",
+    donorId: "npo",
+  },
+  {
+    kind: "resident",
+    label: "被支援者",
+    description: "割り当てられた給付を確認して受け取る",
+    home: "/me/grants",
+  },
+];
+
+export function findView(kind: string | null): ViewDef | undefined {
+  return VIEWS.find((v) => v.kind === kind);
+}
+
+/** 管理者はドナー画面も使える(AGENTS.md §2.1「管理者 ⊃ ドナー」) */
+export function canOpen(current: ViewKind, required: ViewKind): boolean {
+  return current === required || (current === "admin" && required === "donor");
+}
