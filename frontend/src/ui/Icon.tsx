@@ -23,7 +23,7 @@ const PATHS: Record<IconName, string> = {
   home: "M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z",
   disaster: "M4 20V9l8-5 8 5v11M9 20v-6h6v6M4 13h16",
   list: "M4 5h16v14H4zM8 9h8M8 13h8M8 17h5",
-  donate: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 8v8M8 12h8",
+  donate: "M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z",
   dashboard: "M4 20h16M7 16V10M12 16V6M17 16v-4",
   building: "M3 21h18M5 21V8l7-5 7 5v13M9 21v-5h6v5",
   user: "M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21a8 8 0 0 1 16 0",
