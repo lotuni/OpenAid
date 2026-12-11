@@ -90,6 +90,8 @@ region
 }
 ```
 
+`damage_level_from` と `damage_level_to` は省略可能で、指定する場合は `0`〜`10` の整数とする。上下限を含み、両方を指定するときは下限が上限以下であること。範囲外の値や逆順は `400 Bad Request` を返す。
+
 `GET /donations/{donation_id}`
 
 寄付の詳細の取得
