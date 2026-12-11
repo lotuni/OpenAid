@@ -253,7 +253,7 @@ function DonateFlow({ project, disasterNames }: { project: Project; disasterName
             </Field>
           </Stack>
           <Stack id="field-period">
-            <Stack direction="row">
+            <Stack direction="row" alignTop>
               <Field label="受付開始(JST)" required error={errors.opensAt}>
                 <DateTimeInput name="opens_at" value={opensAt} onChange={setOpensAt} />
               </Field>

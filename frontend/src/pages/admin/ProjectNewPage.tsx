@@ -171,7 +171,7 @@ export function ProjectNewPage() {
               }}
             />
           </Field>
-          <Stack direction="row">
+          <Stack direction="row" alignTop>
             <Field label="受付開始" error={errors.opensAt}>
               <Stack direction="row" gap="tight">
                 <DateTimeInput
