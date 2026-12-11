@@ -29,6 +29,14 @@ export function ProjectDonationsPage() {
     { header: "寄付者", render: (d) => d.donor_name },
     { header: "受付期間", render: (d) => `${formatDateTime(d.opens_at)}〜${formatDateTime(d.closes_at)}` },
     { header: "状態", render: (d) => periodLabel(d, now) },
+    {
+      header: "",
+      render: (d) => (
+        <Button variant="secondary" onClick={() => navigate(`/donor/donations/${encodeURIComponent(d.id)}`)}>
+          詳細
+        </Button>
+      ),
+    },
   ];
 
   return (

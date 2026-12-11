@@ -1,4 +1,4 @@
-import type { Sex } from "../../api/types";
+import type { Policy, Sex } from "../../api/types";
 import { formatDateTime } from "../common/model";
 
 /** 表示・変換用の純関数(寄付)。金額は文字列のまま扱い、Number で演算しない */
@@ -49,4 +49,29 @@ export function describePolicy(p: PolicyFormValue): string {
 /** 寄付全体の自然文(確認ステップ用) */
 export function describeDonation(v: { budget: string; opensAt: string; closesAt: string }): string {
   return `予算は ${formatRlusd(v.budget)}、受付は ${formatDateTime(v.opensAt)}〜${formatDateTime(v.closesAt)} です。`;
+}
+
+/** API の policy → 確認文などで使う形(省略された年齢は空文字) */
+export function policyFromApi(p: Policy): PolicyFormValue {
+  return {
+    grantAmount: p.grant_amount,
+    damageFrom: String(p.damage_level_from),
+    damageTo: String(p.damage_level_to),
+    ageFrom: p.age_from === undefined ? "" : String(p.age_from),
+    ageTo: p.age_to === undefined ? "" : String(p.age_to),
+    sex: p.sex,
+  };
+}
+
+/** 金額を整数のセントにする("25.5" → 2550)。Number の小数演算を避ける */
+function toCents(value: string): number {
+  const [i, f = ""] = value.split(".");
+  return Number(i) * 100 + Number((f + "00").slice(0, 2));
+}
+
+/** a - b(RLUSD の十進文字列)。結果が負になる場合は "-" を付ける */
+export function subtractRlusd(a: string, b: string): string {
+  const c = toCents(a) - toCents(b);
+  const abs = Math.abs(c);
+  return `${c < 0 ? "-" : ""}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, "0")}`;
 }

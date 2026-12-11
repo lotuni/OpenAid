@@ -37,3 +37,7 @@ API の型・クライアント・モック(MSW)の説明、初期データ、�
 ## ドナー画面
 
 寄付募集一覧・寄付の一覧・寄付作成の説明は [docs/donor-donations.md](./docs/donor-donations.md) を参照。
+
+## 寄付詳細
+
+寄付詳細と給付の状況の説明は [docs/donation-detail.md](./docs/donation-detail.md) を参照。

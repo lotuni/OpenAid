@@ -17,6 +17,10 @@
   --color-status-received-bg: #dbeafe;
   --color-status-expired: #6b7280;
   --color-status-expired-bg: #e5e7eb;
+  --color-status-refund_pending: #7c3aed;
+  --color-status-refund_pending-bg: #ede9fe;
+  --color-status-refunded: #374151;
+  --color-status-refunded-bg: #f3f4f6;
 
   --space-1: 4px;
   --space-2: 8px;
