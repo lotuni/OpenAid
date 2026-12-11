@@ -33,6 +33,8 @@ AGENTS.md §2.3 の 7 本と、DESIGN.md(origin/main)にある `GET /projects/{i
 
 ダッシュボードは AGENTS.md §2.4 ではスコープ外だが、契約が DESIGN.md(origin/main)で決まっているため、指示を受けて含めた。
 
+**閲覧権限は扱わない**(方針)。支援者側の UI では、寄付詳細・ダッシュボードなどの閲覧権限を実装しない。モックも権限を確認しない。
+
 ## モックの使い方
 
 ```bash
@@ -81,7 +83,6 @@ VITE_USE_MOCK=true npm run dev
 | policy の金額 | DESIGN.md の `"grant?"` を、名前 `grant`・省略可として扱う | `types.ts` `Policy` |
 | policy の `sex` | 文字列。値の候補は未定義(モックの初期データでは `""` を「指定なし」として使用) | `types.ts`, `mocks/db.ts` |
 | `damage_level` | 数値。段階・意味は未定義 | `types.ts` |
-| ダッシュボードの閲覧権限 | 確認しない(誰でも取得できる) | `mocks/db.ts` |
 | エラーの本文と、失敗時のステータス | `{ "message": "..." }`。存在しない → 404、入力不正 → 400、受取できない → 409 | `mocks/` |
 
 ## 確認方法

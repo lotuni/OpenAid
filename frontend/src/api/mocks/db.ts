@@ -287,7 +287,7 @@ export const db = {
 
   /**
    * GET /donations/{id}/dashboard: 指定した寄付だけを集計する。5 区分すべてを返す。
-   * 仮置き: 閲覧権限は DESIGN.md に定義がないので確認しない
+   * 支援者側の UI では閲覧権限を扱わない方針なので、権限は確認しない
    */
   getDashboard(id: string): DonationDashboard {
     const d = findDonation(id);
