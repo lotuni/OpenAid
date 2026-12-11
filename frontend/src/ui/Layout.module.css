@@ -1,5 +1,7 @@
 .root {
   min-height: 100vh; display: grid; grid-template-columns: 240px minmax(0, 1fr);
+  /* 本文が短いときに、余った高さを上部バーの行に配らない(上部バーが縦に伸びるのを防ぐ) */
+  align-content: start;
   /* サイドバーの背景を、ページが長くても下まで伸ばす */
   background: linear-gradient(to right, var(--color-sidebar) 240px, transparent 240px);
 }
