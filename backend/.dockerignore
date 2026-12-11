@@ -1,0 +1,14 @@
+**
+!go.mod
+!go.sum
+!main.go
+!internal
+!internal/**
+!cmd
+!cmd/resident-import
+!cmd/resident-import/**
+!cmd/settlement
+!cmd/settlement/**
+!demo-residents.json
+**/*_test.go
+**/test-residents.json

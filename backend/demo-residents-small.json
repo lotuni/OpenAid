@@ -1,0 +1,6 @@
+[
+  {"id":"resident-a","postal_code":"350-0844","wallet":"demo-resident-a","age":42,"sex":"female","home":{"latitude":35.944014,"longitude":139.521265}},
+  {"id":"resident-b","postal_code":"350-0844","wallet":"demo-resident-b","age":45,"sex":"male","home":{"latitude":35.943614,"longitude":139.521265}},
+  {"id":"resident-kawagoe-350947","postal_code":"350-0844","wallet":"demo-resident-kawagoe-350947","age":74,"sex":"female","home":{"latitude":35.944035,"longitude":139.521202}},
+  {"id":"resident-kawagoe-228471","postal_code":"350-1101","wallet":"demo-resident-kawagoe-228471","age":19,"sex":"male","home":{"latitude":35.914032,"longitude":139.431196}}
+]
