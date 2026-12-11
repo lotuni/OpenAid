@@ -1,5 +1,6 @@
 import { delay, http, HttpResponse, type RequestHandler } from "msw";
 import { db, MockHttpError } from "./db";
+import type { AcceptRequest, CreateDonationRequest, CreateProjectRequest } from "../types";
 
 /**
  * MSW ハンドラ(VITE_USE_MOCK=true のときだけ有効)。
@@ -33,6 +34,16 @@ async function readJson<T>(request: Request): Promise<Partial<T>> {
 
 const items = <T,>(list: T[]) => ({ items: list });
 
+function requireDemoUser(request: Request, ids: readonly string[], message: string): string {
+  const id = ids.find((id) => request.headers.get("Authorization") === `Bearer demo-${id}`);
+  if (!id) throw new MockHttpError(401, message);
+  return id;
+}
+
+const staff = (request: Request) => requireDemoUser(request, ["municipality", "npo"], "donor authentication required");
+const resident = (request: Request) =>
+  requireDemoUser(request, ["resident-a", "resident-b"], "demo authentication required");
+
 export const handlers: RequestHandler[] = [
   http.get(
     "/api/disasters",
@@ -42,14 +53,21 @@ export const handlers: RequestHandler[] = [
     "/api/disasters/:disasterId/projects",
     handle(({ params }) => items(db.listProjects(params.disasterId))),
   ),
-  // 作成系は 201、本文なし(作成後に詳細へ遷移しないので id は返さない)
   http.post(
     "/api/projects",
-    handle(async ({ request }) => { db.createProject(await readJson(request)); }, 201),
+    handle(async ({ request }) => {
+      requireDemoUser(request, ["municipality"], "municipal authentication required");
+      return db.createProject(await readJson<CreateProjectRequest>(request));
+    }, 201),
   ),
   http.post(
     "/api/donations",
-    handle(async ({ request }) => { db.createDonation(await readJson(request)); }, 201),
+    handle(async ({ request }) => {
+      const owner = staff(request);
+      const body = await readJson<CreateDonationRequest>(request);
+      if (body.donor_id !== owner) throw new MockHttpError(403, "donor_id does not match requester");
+      return db.createDonation(body);
+    }, 201),
   ),
   http.get(
     "/api/projects/:projectId/donations",
@@ -57,23 +75,22 @@ export const handlers: RequestHandler[] = [
   ),
   http.get(
     "/api/donations/:donationId",
-    handle(({ params }) => db.getDonation(params.donationId)),
+    handle(({ request, params }) => db.getDonation(params.donationId, staff(request))),
   ),
   http.get(
     "/api/donations/:donationId/dashboard",
-    handle(({ params }) => db.getDashboard(params.donationId)),
+    handle(({ request, params }) => db.getDashboard(params.donationId, staff(request))),
   ),
   http.get(
     "/api/me/grants",
-    handle(() => items(db.listMyGrants())),
+    handle(({ request }) => items(db.listMyGrants(resident(request)))),
   ),
-  // 仮置き: POST /accept の応答は DESIGN.md に定義がない。本文なしの 202 とする
   http.post(
     "/api/accept",
     handle(async ({ request }) => {
-      const body = await readJson<{ grant_id: string }>(request);
-      db.accept(body.grant_id);
-      return undefined;
+      const id = resident(request);
+      const body = await readJson<AcceptRequest>(request);
+      return db.accept(id, body.grant_id);
     }, 202),
   ),
 ];

@@ -16,6 +16,11 @@ function read(): string | null {
   }
 }
 
+export function getDemoAuthHeaders(): Record<string, string> {
+  const userId = findView(read())?.demoUserId;
+  return userId ? { Authorization: `Bearer demo-${userId}` } : {};
+}
+
 function write(value: string | null) {
   try {
     if (value === null) localStorage.removeItem(STORAGE_KEY);

@@ -40,7 +40,7 @@ import { PolicyEditor } from "./PolicyEditor";
 
 /**
  * /donor/projects/:projectId/donate: 寄付作成(POST /donations)。FRONTEND_SPEC §8。入力 → 確認 → 送信の 2 段階。
- * donor_id は選んだ画面の ID(ドナー: npo、管理者: municipal-pool)を自動で入れる。
+ * donor_id は選んだ画面の ID(ドナー: npo、管理者: municipality)を自動で入れる。
  */
 export function DonatePage() {
   const { projectId } = useParams();

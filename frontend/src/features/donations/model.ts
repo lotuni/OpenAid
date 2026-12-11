@@ -1,6 +1,11 @@
-import type { Policy, Sex } from "../../api/types";
+import { DAMAGE_LEVEL_MAX, DAMAGE_LEVEL_MIN, type Policy, type Sex } from "../../api/types";
 import { formatDateTime } from "../common/model";
 import { subtractMoney } from "../common/money";
+
+/** 寄付元と、緊急支援プールを管理する自治体が詳細を開ける */
+export function canViewDonation(viewerId: string | undefined, donorId: string): boolean {
+  return donorId === viewerId || (viewerId === "municipality" && donorId === "municipal-pool");
+}
 
 /** 表示・変換用の純関数(寄付)。金額は文字列のまま扱い、Number で演算しない */
 
@@ -56,11 +61,11 @@ export function describeDonation(v: { budget: string; opensAt: string; closesAt:
 export function policyFromApi(p: Policy): PolicyFormValue {
   return {
     grantAmount: p.grant_amount,
-    damageFrom: String(p.damage_level_from),
-    damageTo: String(p.damage_level_to),
+    damageFrom: String(p.damage_level_from ?? DAMAGE_LEVEL_MIN),
+    damageTo: String(p.damage_level_to ?? DAMAGE_LEVEL_MAX),
     ageFrom: p.age_from === undefined ? "" : String(p.age_from),
     ageTo: p.age_to === undefined ? "" : String(p.age_to),
-    sex: p.sex,
+    sex: p.sex ?? "",
   };
 }
 

@@ -5,7 +5,9 @@ import { IS_DEMO } from "../../features/common/env";
 import { formatDateTime } from "../../features/common/model";
 import { useNow } from "../../features/common/useNow";
 import { useProject } from "../../features/disasters/useProject";
+import { canViewDonation } from "../../features/donations/model";
 import { useProjectDonations } from "../../features/donations/queries";
+import { useCurrentView } from "../../features/view/selection";
 import { Button, Card, Icon, PageHeader, Stack, Table, Text, type Column } from "../../ui";
 
 /** 受付前・受付中・受付終了(opens_at <= now < closes_at が受付中) */
@@ -25,6 +27,7 @@ export function ProjectDonationsPage() {
   const navigate = useNavigate();
   const { project, disasterNames, isPending: projectPending } = useProject(projectId);
   const query = useProjectDonations(projectId);
+  const view = useCurrentView();
   const boundaries = (query.data ?? []).flatMap((d) => [Date.parse(d.opens_at), Date.parse(d.closes_at)]);
   const now = useNow(30_000, boundaries);
 
@@ -35,7 +38,11 @@ export function ProjectDonationsPage() {
     {
       header: "",
       render: (d) => (
-        <Button variant="ghost" onClick={() => navigate(`/donor/donations/${encodeURIComponent(d.id)}`)}>
+        <Button
+          variant="ghost"
+          disabled={!canViewDonation(view?.donorId, d.donor_id)}
+          onClick={() => navigate(`/donor/donations/${encodeURIComponent(d.id)}`)}
+        >
           詳細 <Icon name="arrow" size={16} />
         </Button>
       ),
